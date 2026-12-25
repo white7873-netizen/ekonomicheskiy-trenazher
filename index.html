@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Экономический тренажёр РБ — интерактивный симулятор личного бюджета: недели, действия, цели, вклады, кредиты, события.">
+  <title>Экономический тренажёр РБ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23007aff'/%3E%3Cpath d='M14 44l11-13 9 8 16-20' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('eco_sim_rb_settings_v61');
+        var s = raw ? JSON.parse(raw) : {};
+        var t = s.theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ====== ЭКРАН НАСТРОЙКИ ====== -->
+  <section id="setup-screen" class="screen active">
+    <div class="setup-shell">
+
+      <aside class="setup-hero">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 17.5 9 11l3.4 3.2L20 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 6.5H20v4.4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="brand-text">Экономический тренажёр <span>РБ</span></span>
+        </div>
+
+        <h1>Деньги любят<br><span>ясность.</span></h1>
+        <p class="setup-lead">Симулятор личного бюджета: каждую неделю выбирайте действия, переводите деньги в накопления и идите к цели. Один экран, пятьдесят две недели.</p>
+
+        <div class="hero-meta">
+          <span class="chip">Недельные шаги</span>
+          <span class="chip">Цели со сроками</span>
+          <span class="chip">Вклады, доллары, кредиты</span>
+        </div>
+
+        <div id="resume-banner-wrap"></div>
+
+        <div class="quick-mode">
+          <div class="quick-mode-title">Стартовый персонаж</div>
+          <div class="preset-cards" id="preset-cards"></div>
+          <div class="small">Пресет заполнит все поля — дальше их можно подправить.</div>
+        </div>
+      </aside>
+
+      <main class="setup-panel">
+        <div class="panel-top">
+          <div>
+            <div class="eyebrow">Новая игра</div>
+            <h2>Соберите сценарий</h2>
+          </div>
+          <button class="btn secondary" id="advanced-toggle" onclick="toggleAdvanced()">Все настройки</button>
+        </div>
+
+        <div class="setup-section">
+          <div class="label" data-num="1">Цели</div>
+          <div class="choice-grid goals-grid" id="goal-buttons"></div>
+        </div>
+
+        <div class="setup-pair">
+          <div class="setup-section">
+            <div class="label" data-num="2">Срок игры</div>
+            <div class="choice-grid choice-grid--3" id="period-buttons"></div>
+          </div>
+          <div class="setup-section">
+            <div class="label" data-num="3">Сложность</div>
+            <div class="choice-grid choice-grid--3" id="difficulty-buttons"></div>
+          </div>
+        </div>
+
+        <div class="setup-section budget-section">
+          <div class="label" data-num="4">Ваш бюджет</div>
+          <div class="setup-preview" id="budget-preview"></div>
+        </div>
+
+        <div class="start-row">
+          <button class="cta-btn" onclick="startGame()">Начать игру</button>
+          <button class="cta-btn ghost" onclick="importSaveFromInput()">Загрузить сохранение</button>
+          <input type="file" id="import-file" accept=".json" style="display:none" onchange="importSave(this)">
+        </div>
+        <div class="privacy">Все данные хранятся только в вашем браузере. <span id="offline-hash"></span></div>
+      </main>
+    </div>
+
+    <!-- Шторка расширенных настроек -->
+    <div class="sheet-overlay" id="settings-overlay" onclick="if(event.target===this)toggleAdvanced()"></div>
+    <aside class="settings-sheet" id="settings-sheet" aria-hidden="true">
+      <div class="sheet-head">
+        <div>
+          <div class="eyebrow">Тонкая настройка</div>
+          <div class="sheet-title">Все настройки</div>
+        </div>
+        <button class="modal-close" onclick="toggleAdvanced()" aria-label="Закрыть настройки">×</button>
+      </div>
+      <div class="sheet-body">
+        <div id="advanced-body" style="display:none">
+
+          <div class="setup-section">
+            <div class="label" data-num="A">Стартовые деньги</div>
+            <div class="form-field">
+              <label>Наличные на старте (BYN)</label>
+              <input type="number" id="startCash" value="500" min="0" oninput="clearPresetActive()">
+            </div>
+            <div class="preset-grid" id="start-cash-presets" style="margin-top:8px"></div>
+          </div>
+
+          <div class="setup-section">
+            <div class="label" data-num="B">Работа и доход</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Зарплата (BYN/мес)</label><input type="number" id="salary" value="2000" min="0"></div>
+              <div class="form-field"><label>Тип зарплаты</label>
+                <select id="salaryMode"><option value="net">На руки (net)</option><option value="gross">До вычета (gross, −14%)</option></select></div>
+              <div class="form-field"><label>Зарплата супруга (BYN/мес)</label><input type="number" id="spouseIncome" value="0" min="0"></div>
+              <div class="form-field"><label>Годовая инфляция, %</label><input type="number" id="inflationYear" value="6" min="0" max="30"></div>
+              <div class="form-field"><label>Курс USD (BYN)</label><input type="number" id="usdRate" value="3.30" step="0.01" min="0.1"></div>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <div class="label" data-num="C">Жильё</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Ситуация с жильём</label>
+                <select id="housingType" onchange="toggleRent()"><option value="own">Своё жильё</option><option value="rent">Аренда</option></select></div>
+              <div class="form-field" id="rentField" style="display:none"><label>Аренда (BYN/мес)</label><input type="number" id="rent" value="750" min="0"></div>
+              <div class="form-field"><label>Ипотека: взнос, %</label><input type="number" id="mortgageDown" value="20" min="5" max="90"></div>
+              <div class="form-field"><label>Ипотека: ставка дифф., %</label><input type="number" id="mortgageRateDiff" value="10.9" step="0.1" min="0"></div>
+              <div class="form-field"><label>Ипотека: ставка аннуит., %</label><input type="number" id="mortgageRateAnn" value="14.5" step="0.1" min="0"></div>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <div class="label" data-num="D">Семья и питомцы</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Супруг(а)</label>
+                <select id="hasSpouse"><option value="0">Нет</option><option value="1">Да</option></select></div>
+              <div class="form-field"><label>Дети до 3 лет</label><input type="number" id="kidsYoung" value="0" min="0" max="5"></div>
+              <div class="form-field"><label>Дети 3–7 лет</label><input type="number" id="kidsMid" value="0" min="0" max="5"></div>
+              <div class="form-field"><label>Дети 7+</label><input type="number" id="kidsAdult" value="0" min="0" max="5"></div>
+              <div class="form-field"><label>Кошек</label><input type="number" id="catsStart" value="0" min="0" max="2"></div>
+              <div class="form-field"><label>Собак</label><input type="number" id="dogsStart" value="0" min="0" max="2"></div>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <div class="label" data-num="E">Расходы по месяцам (BYN)</div>
+            <div class="form-grid">
+              <div class="form-field"><label>ЖКХ (базово)</label><input type="number" id="utilitiesMonth" value="100" min="0"></div>
+              <div class="form-field"><label>Лекарства</label><input type="number" id="pharmacyMonth" value="50" min="0"></div>
+              <div class="form-field"><label>Связь</label><input type="number" id="connectMonth" value="30" min="0"></div>
+              <div class="form-field"><label>Спорт</label><input type="number" id="gymMonth" value="0" min="0"></div>
+              <div class="form-field"><label>Топливо (авто)</label><input type="number" id="fuelMonth" value="0" min="0"></div>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <div class="label" data-num="F">Расходы по неделям (BYN)</div>
+            <div class="form-grid">
+              <div class="form-field"><label>Продукты</label><input type="number" id="foodWeek" value="110" min="0"></div>
+              <div class="form-field"><label>Транспорт</label><input type="number" id="transportWeek" value="18" min="0"></div>
+              <div class="form-field"><label>Развлечения</label><input type="number" id="entertainmentWeek" value="60" min="0"></div>
+              <div class="form-field"><label>Старт месяца</label><select id="startMonth"></select></div>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <div class="label" data-num="G">Страхование</div>
+            <label class="insurance-toggle">
+              <input type="checkbox" id="insHealth" checked>
+              <div class="it-info"><div>Медстраховка</div><div class="small">Болезнь и часть медсобытий дешевле</div></div>
+              <div class="it-price">40 BYN/мес</div>
+            </label>
+            <label class="insurance-toggle">
+              <input type="checkbox" id="insProperty">
+              <div class="it-info"><div>Страховка имущества</div><div class="small">Ремонт техники и авто — дешевле вдвое</div></div>
+              <div class="it-price">25 BYN/мес</div>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button class="cta-btn" onclick="toggleAdvanced()">Готово</button>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ====== ИГРОВОЙ ЭКРАН ====== -->
+  <section id="game-screen" class="screen">
+    <div class="top-strip" id="top-strip"></div>
+    <div class="columns">
+      <aside class="left-rail">
+        <div class="card" id="money-card"></div>
+        <div class="card" id="goal-card"></div>
+      </aside>
+      <main class="main-col">
+        <div id="phase-content"></div>
+      </main>
+      <aside class="right-rail">
+        <div class="rail-head">
+          <span class="rail-title">План и платежи</span>
+          <button class="rail-close" onclick="closeRightRail()" aria-label="Закрыть панель">×</button>
+        </div>
+        <div class="card" id="week-plan-card"></div>
+        <div class="card" id="calendar-card"></div>
+        <div class="card log-card">
+          <div class="card-title">Журнал</div>
+          <div class="mini-log" id="mini-log"></div>
+          <div class="ml-footer"><button onclick="openLogModal()">Весь журнал <span aria-hidden="true">→</span></button></div>
+        </div>
+      </aside>
+    </div>
+    <div class="rail-overlay" id="rail-overlay" onclick="closeRightRail()"></div>
+  </section>
+
+  <!-- ====== МОДАЛКИ ====== -->
+  <div class="modal-overlay" id="ach-modal" style="display:none" onclick="if(event.target===this)closeAch()">
+    <div class="modal-content">
+      <div class="modal-header"><span>Достижения</span><button class="modal-close" onclick="closeAch()" aria-label="Закрыть">×</button></div>
+      <div id="ach-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="inv-modal" style="display:none" onclick="if(event.target===this)closeInventory()">
+    <div class="modal-content">
+      <div class="modal-header"><span>Инвентарь</span><button class="modal-close" onclick="closeInventory()" aria-label="Закрыть">×</button></div>
+      <div id="inv-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="charts-modal" style="display:none" onclick="if(event.target===this)closeCharts()">
+    <div class="modal-content">
+      <div class="modal-header"><span>Графики</span><button class="modal-close" onclick="closeCharts()" aria-label="Закрыть">×</button></div>
+      <div id="charts-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="log-modal" style="display:none" onclick="if(event.target===this)closeLogModal()">
+    <div class="modal-content">
+      <div class="modal-header"><span>Журнал</span><button class="modal-close" onclick="closeLogModal()" aria-label="Закрыть">×</button></div>
+      <div class="log-modal" id="log-modal-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="transfer-modal" style="display:none" onclick="if(event.target===this)closeTransferModal()">
+    <div class="modal-content">
+      <div class="modal-header"><span>Перевести в накопления</span><button class="modal-close" onclick="closeTransferModal()" aria-label="Закрыть">×</button></div>
+      <div id="transfer-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="mortgage-modal" style="display:none" onclick="if(event.target===this)closeMortgageModal()">
+    <div class="modal-content" id="mortgage-body"></div>
+  </div>
+
+  <div class="modal-overlay" id="scene-modal" style="display:none" onclick="if(event.target===this)closeSceneModal()">
+    <div class="modal-content" id="scene-body"></div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toast-stack"></div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

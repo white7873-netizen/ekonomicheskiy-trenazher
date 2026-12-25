@@ -1,0 +1,8 @@
+﻿# .gitignore — служебные и временные файлы
+deepseek_*
+_backup_v60/
+_test_*.js
+gamu v5.html
+*.log
+.DS_Store
+Thumbs.db
