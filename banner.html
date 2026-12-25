@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1080px; height:1920px; overflow:hidden; }
+  body {
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:
+      radial-gradient(900px 700px at 88% 4%, rgba(0,122,255,.55), transparent 62%),
+      radial-gradient(800px 700px at 0% 100%, rgba(88,86,214,.55), transparent 62%),
+      linear-gradient(165deg,#0b1220 0%,#111c33 48%,#0a0f1c 100%);
+    color:#fff; position:relative;
+  }
+  .glow { position:absolute; border-radius:50%; filter:blur(90px); opacity:.55; }
+  .g1 { width:620px; height:620px; background:#007aff; top:-180px; right:-160px; }
+  .g2 { width:560px; height:560px; background:#5856d6; bottom:-200px; left:-180px; }
+  .g3 { width:380px; height:380px; background:#30d158; opacity:.18; top:46%; left:58%; }
+  .wrap { position:relative; z-index:2; height:100%; padding:150px 80px 200px; display:flex; flex-direction:column; }
+  .top { display:flex; align-items:center; gap:18px; }
+  .logo { width:74px; height:74px; border-radius:22px; background:linear-gradient(145deg,#0a84ff,#5856d6);
+    display:flex; align-items:center; justify-content:center; font-size:40px; box-shadow:0 16px 40px rgba(0,122,255,.45); }
+  .brand { font-size:30px; font-weight:700; letter-spacing:.2px; }
+  .brand small { display:block; font-size:22px; font-weight:500; color:rgba(255,255,255,.6); margin-top:4px; }
+  .kicker { margin-top:44px; display:inline-flex; align-items:center; gap:12px; align-self:flex-start;
+    padding:14px 24px; border-radius:999px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.18);
+    font-size:26px; font-weight:600; color:#bfe0ff; backdrop-filter:blur(8px); }
+  h1 { margin-top:26px; font-size:92px; line-height:1.03; font-weight:800; letter-spacing:-2.5px; }
+  h1 span { background:linear-gradient(100deg,#4da3ff,#7d7bff 55%,#30d158); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { margin-top:22px; font-size:32px; line-height:1.32; color:rgba(255,255,255,.78); font-weight:500; max-width:900px; }
+  .cards { margin-top:40px; display:flex; flex-direction:column; gap:16px; }
+  .card { display:flex; align-items:center; gap:24px; padding:20px 30px; border-radius:26px;
+    background:rgba(255,255,255,.085); border:1px solid rgba(255,255,255,.14); backdrop-filter:blur(14px);
+    box-shadow:0 18px 50px rgba(0,0,0,.28); }
+  .card .ic { width:78px; height:78px; flex:none; border-radius:22px; display:flex; align-items:center; justify-content:center;
+    font-size:40px; background:rgba(255,255,255,.1); }
+  .card b { display:block; font-size:33px; font-weight:700; letter-spacing:-.3px; }
+  .card i { display:block; font-style:normal; font-size:25px; color:rgba(255,255,255,.62); margin-top:6px; }
+  .spacer { flex:1; }
+  .cta { display:flex; align-items:center; justify-content:space-between; gap:30px; padding:34px 40px;
+    border-radius:34px; background:linear-gradient(135deg,#0a84ff,#5856d6); box-shadow:0 26px 70px rgba(10,132,255,.5); }
+  .cta .txt b { display:block; font-size:40px; font-weight:800; letter-spacing:-.6px; }
+  .cta .txt i { display:block; font-style:normal; font-size:25px; color:rgba(255,255,255,.85); margin-top:8px; }
+  .cta .go { flex:none; width:110px; height:110px; border-radius:50%; background:#fff; color:#0a84ff;
+    display:flex; align-items:center; justify-content:center; font-size:56px; font-weight:800; }
+  .link { margin-top:34px; display:flex; align-items:center; justify-content:center; gap:14px;
+    font-size:32px; font-weight:700; color:#cfe6ff; letter-spacing:.2px; }
+  .link em { display:none; font-style:normal; opacity:.75; }
+  .foot { margin-top:26px; text-align:center; font-size:24px; color:rgba(255,255,255,.45); }
+</style>
+</head>
+<body>
+  <div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+  <div class="wrap">
+    <div class="top">
+      <div class="logo">💰</div>
+      <div class="brand">Экономический тренажёр<small>личные и семейные финансы · Беларусь</small></div>
+    </div>
+    <div class="kicker">🎮 Бесплатно · в браузере · без регистрации</div>
+    <h1>Проживи <span>неделю</span><br>как взрослый</h1>
+    <div class="sub">Семьи, долги, вклады, ипотека и неожиданные траты — принимайте решения и смотрите, куда уходят деньги.</div>
+    <div class="cards">
+      <div class="card"><div class="ic">💸</div><div><b>Деньги и накопления</b><i>кошелёк, вклады, кредиты, подушка</i></div></div>
+      <div class="card"><div class="ic">🌈</div><div><b>Пять шкал жизни</b><i>настроение, здоровье, голод, стресс, благополучие</i></div></div>
+      <div class="card"><div class="ic">🎲</div><div><b>Случайные события</b><i>поломки, штрафы, премии и подарки</i></div></div>
+      <div class="card"><div class="ic">🎯</div><div><b>Цели и достижения</b><i>ипотека, отпуск, резерв и рекорды</i></div></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="cta">
+      <div class="txt"><b>Попробуйте прямо сейчас</b><i>12 недель — и вы увидите свою финансовую стратегию</i></div>
+      <div class="go">→</div>
+    </div>
+    <div class="link">🌐 <span>white7873-netizen.github.io/ekonomicheskiy-trenazher</span></div>
+    <div class="foot">Ссылка в шапке профиля · Откройте на телефоне</div>
+  </div>
+</body>
+</html>
