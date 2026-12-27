@@ -439,7 +439,7 @@ function readSetupValues() {
     salary: num('salary', 0), salaryMode: $('#salaryMode')?.value || 'net',
     startMonth: parseInt($('#startMonth')?.value || '1', 10),
     housingType: $('#housingType')?.value || 'own', rent: num('rent', 0),
-    hasSpouse: ($('#hasSpouse')?.value === '1'), spouseIncome: num('spouseIncome', 0),
+    hasSpouse: chk('hasSpouse'), spouseIncome: num('spouseIncome', 0),
     kidsYoung: num('kidsYoung', 0), kidsMid: num('kidsMid', 0), kidsAdult: num('kidsAdult', 0),
     catsStart: num('catsStart', 0), dogsStart: num('dogsStart', 0),
     utilitiesMonth: num('utilitiesMonth', 0), pharmacyMonth: num('pharmacyMonth', 0),
