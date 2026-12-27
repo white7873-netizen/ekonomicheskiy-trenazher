@@ -207,7 +207,7 @@ function showWeekReportModal(s) {
       ${bar('❤️ Здоровье', game.health, startHealth)}
       ${bar('😰 Стресс', game.stress || 0, startStress, true)}
       ${bar('🍽️ Сытость', game.hunger ?? 70, startHunger)}
-      ${bar('🌈 Благополучие', game.wellbeing ?? 60, startWellbeing)}
+      ${bar('😊 Благополучие', game.wellbeing ?? 60, startWellbeing)}
     </div>
     <div class="wr-rel">❤️ Отношения: <b>${Math.round(rel)}</b></div>
     <div class="wr-wishes">
@@ -489,7 +489,7 @@ function renderTopStrip() {
           <span class="v-sub ${(game.hunger ?? 70) < 35 ? 'neg' : ''}">${(game.hunger ?? 70) < 35 ? 'голод — риск болезни' : ((game.hunger ?? 70) < 60 ? 'мало продуктов' : 'сыт')}</span></div>
         <div class="vital stressv"><span class="v-label">😰 Стресс</span><span class="v-value ${(game.stress || 0) > 70 ? 'neg' : ''}">${Math.round(game.stress || 0)}</span>
           <span class="v-sub ${(game.stress || 0) > 70 ? 'neg' : ''}">${(game.stress || 0) > 70 ? 'высокий — легко срываетесь' : 'под контролем'}</span></div>
-        <div class="vital wellv"><span class="v-label">🌈 Благополучие</span><span class="v-value ${(game.wellbeing ?? 60) < 30 ? 'neg' : ''}">${Math.round(game.wellbeing ?? 60)}</span>
+        <div class="vital wellv"><span class="v-label">😊 Благополучие</span><span class="v-value ${(game.wellbeing ?? 60) < 30 ? 'neg' : ''}">${Math.round(game.wellbeing ?? 60)}</span>
           <span class="v-sub ${(game.wellbeing ?? 60) < 30 ? 'neg' : ''}">${(game.wellbeing ?? 60) < 30 ? 'низкое — падает настроение' : ((game.wellbeing ?? 60) >= 70 ? 'высокое' : 'в норме')}</span></div>
       </div>
       <div class="tb-actions">
@@ -739,7 +739,7 @@ function renderPhase() {
         <div class="pb-item"><span class="pb-label">😰 Стресс</span>
           <div class="pb-track"><div class="pb-fill ${(game.stress || 0) > 70 ? 'neg' : ((game.stress || 0) > 40 ? 'mid' : 'pos')}" style="width:${Math.max(0, Math.min(100, game.stress || 0))}%"></div></div>
           <span class="pb-val">${Math.round(game.stress || 0)}</span></div>
-        <div class="pb-item"><span class="pb-label">🌈 Благополучие</span>
+        <div class="pb-item"><span class="pb-label">😊 Благополучие</span>
           <div class="pb-track"><div class="pb-fill ${(game.wellbeing ?? 60) < 30 ? 'neg' : ((game.wellbeing ?? 60) < 65 ? 'mid' : 'pos')}" style="width:${Math.max(0, Math.min(100, game.wellbeing ?? 60))}%"></div></div>
           <span class="pb-val">${Math.round(game.wellbeing ?? 60)}</span></div>
       </div>`;

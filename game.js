@@ -908,7 +908,7 @@ function getNeeds() {
     { id: 'health', icon: '❤️', label: 'Здоровье', value: Math.round(game.health || 0) },
     { id: 'stress', icon: '😰', label: 'Стресс', value: Math.round(game.stress || 0), invert: true },
     { id: 'hunger', icon: '🍽️', label: 'Сытость', value: Math.round(game.hunger ?? 70), invert: false },
-    { id: 'wellbeing', icon: '🌈', label: 'Благополучие', value: Math.round(game.wellbeing ?? 60) }
+    { id: 'wellbeing', icon: '😊', label: 'Благополучие', value: Math.round(game.wellbeing ?? 60) }
   ];
 }
 function getWorstNeed() {
@@ -1309,7 +1309,7 @@ function confirmSelection() {
     game.mood = clamp(game.mood - 3, 0, 100);
     game.stress = clamp((game.stress || 0) + 3, 0, 100);
     game.health = clamp(game.health - 2, 0, 100);
-    log(`🌈 Низкое благополучие (${Math.round(game.wellbeing)}): −3 настр., +3 стресс, −2 здор.`, 'lose');
+    log(`😊 Низкое благополучие (${Math.round(game.wellbeing)}): −3 настр., +3 стресс, −2 здор.`, 'lose');
   }
 
   game.mood = clamp(game.mood, 0, 100);
