@@ -476,6 +476,22 @@ function quickSaveAmount() {
   if (typeof render === 'function') render();
 }
 
+/* Быстро отложить процент от суммы в кошельке в отзывный вклад */
+function quickSavePercent(pct) {
+  if (!game || game.phase === 'over') return;
+  const amt = Math.floor((game.cash || 0) * pct / 100);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    showToast('В кошельке недостаточно денег', 'warn', false);
+    return;
+  }
+  game.cash -= amt;
+  game.depositRev += amt;
+  game._transferredThisWeek = (game._transferredThisWeek || 0) + amt;
+  log(`🏦 Отложено: ${amt} BYN → отзывный вклад`, 'income');
+  showToast(`🏦 Отложено ${amt} BYN`, 'income', false);
+  if (typeof render === 'function') render();
+}
+
 function getDifficulty() {
   return DIFFICULTIES.find(d => d.key === (game.difficulty || 'normal')) || DIFFICULTIES[1];
 }
@@ -1224,6 +1240,16 @@ function prefillEssentials() {
     if (game.selectedActions.length < game.maxPicks) game.selectedActions.push(id);
   }
   for (const id of kept) if (game.selectedActions.length < game.maxPicks) game.selectedActions.push(id);
+  render();
+}
+
+/* Сбросить необязательный выбор, оставив обязательные действия */
+function resetOptionalActions() {
+  if (!game || game.phase !== 'select') return;
+  const avail = getAvailableActions().map(a => a.id);
+  const essentials = getEssentialActions().filter(id => avail.includes(id));
+  game.selectedActions = essentials.slice(0, game.maxPicks);
+  checkWishesLive();
   render();
 }
 

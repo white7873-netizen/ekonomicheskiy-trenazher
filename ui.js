@@ -89,11 +89,11 @@ function renderNeedsPanel() {
   if (!el || !game) return;
   const needs = (typeof getNeeds === 'function') ? getNeeds() : [];
   const filter = game.selectedNeedsFilter || null;
-  const worst = (typeof getWorstNeed === 'function') ? getWorstNeed() : null;
   const rows = needs.map(n => {
     const score = n.invert ? 100 - n.value : n.value;
     const cls = score >= 60 ? 'good' : score >= 35 ? 'warn' : 'bad';
-    return `<button class="need-chip ${cls} ${filter === n.id ? 'active' : ''}" onclick="setNeedsFilter('${n.id}')" title="${n.label}: ${n.value} — показать действия для этой потребности">
+    const invertCls = n.invert ? ' invert' : '';
+    return `<button class="need-chip ${cls}${invertCls} ${filter === n.id ? 'active' : ''}" onclick="setNeedsFilter('${n.id}')" title="${n.label}: ${n.value} — показать действия для этой потребности">
       <span class="need-chip-top">
         <span class="need-ic">${n.icon}</span>
         <span class="need-label">${n.label}</span>
@@ -102,10 +102,7 @@ function renderNeedsPanel() {
       <span class="need-bar"><span class="need-fill" style="width:${Math.max(0, Math.min(100, n.value))}%"></span></span>
     </button>`;
   }).join('');
-  const hint = worst && worst.need
-    ? `<span class="needs-hint" title="Нажмите на показатель, чтобы показать подходящие действия">Слабее всего: <b>${worst.need.icon} ${worst.need.label} ${worst.need.value}</b></span>`
-    : '';
-  el.innerHTML = `<div class="needs-head"><span>💚 Потребности</span>${hint}</div><div class="needs-chips">${rows}</div>`;
+  el.innerHTML = `<div class="needs-chips">${rows}</div>`;
 }
 
 /* ===== v7: ПЕРСОНАЖ ===== */
@@ -173,6 +170,9 @@ function renderCharacterPanel() {
   const career = game.career || { perf: 0, level: 0 };
   const careerTitle = (typeof getCareerTitle === 'function') ? getCareerTitle() : 'Специалист';
   const careerPct = Math.max(0, Math.min(100, Math.round(career.perf || 0)));
+  const skillLevels = skills.reduce((sum, s) => sum + (((game.skills && game.skills[s.id]) || {}).lvl || 0), 0);
+  const moodLabel = game.mood >= 70 ? 'Отличное настроение' : game.mood >= 40 ? 'Настроение ровное' : 'Настроение низкое';
+  const moodCls = game.mood >= 70 ? 'good' : game.mood >= 40 ? 'mid' : 'bad';
   const perksHtml = (typeof ASPIRATION_PERKS !== 'undefined' ? ASPIRATION_PERKS : []).map(p => {
     const owned = (asp.perks || []).includes(p.id);
     return `<button class="perk-card ${owned ? 'owned' : ''}" onclick="buyAspirationPerk('${p.id}')" ${owned || asp.points < p.cost ? 'disabled' : ''}>
@@ -183,9 +183,18 @@ function renderCharacterPanel() {
   }).join('');
   el.classList.toggle('char-panel-open', charDetailsOpen);
   el.innerHTML = `
-    <div class="char-head">
-      <span>🎭 Персонаж${tr ? ` · <b>${tr.icon} ${tr.name}</b>` : ''}</span>
-      <button class="char-toggle" onclick="toggleCharDetails()" aria-expanded="${charDetailsOpen}">${charDetailsOpen ? 'Свернуть ▴' : 'Подробнее ▾'}</button>
+    <div class="state-head">
+      <div class="state-person">
+        ${renderAvatar()}
+        <div class="state-name">
+          <b>${careerTitle}</b>
+          <span>${tr ? `<i class="state-trait">${tr.icon} ${tr.name}</i>` : '<i class="state-trait">Персонаж</i>'} · Навыки: ${skillLevels} / ${skills.length}</span>
+        </div>
+      </div>
+      <div class="state-actions">
+        <span class="state-mood ${moodCls}">${moodLabel}</span>
+        <button class="char-toggle" onclick="toggleCharDetails()" aria-expanded="${charDetailsOpen}">${charDetailsOpen ? 'Свернуть ▴' : 'Подробнее ▾'}</button>
+      </div>
     </div>
     <div class="char-summary">
       ${relMini}
@@ -523,36 +532,28 @@ function renderTopStrip() {
   if (isMonthlyBillsWeek() && getTotalDebt() > 0) badges.push('<span class="badge-pill badge-debt">ДОЛГ</span>');
   if (game.sickThisWeek || game.sickWeeks > 0) badges.push('<span class="badge-pill badge-sick">БОЛЕЗНЬ</span>');
   if ((game._savingsStreak || 0) >= 2) badges.push(`<span class="badge-pill badge-streak">Серия ${game._savingsStreak} нед.</span>`);
-  const pending = game.pendingIncome || 0;
   const savingsNet = getSavingsNet();
   const progress = Math.min(100, Math.max(0, (savingsNet / Math.max(1, game.totalGoalCost)) * 100));
-  const fc = getGoalForecast();
-  const diff = getDifficulty();
   const unlocked = (game.unlockedAchievements || []).length;
   const goalsLabel = (game.goals || []).map(g => g.name).join(' + ');
-  const moodletsStrip = (game.moodlets || []).slice(-6).map(m => {
-    const neg = (m.fx && ((m.fx.mood || 0) < 0 || (m.fx.stress || 0) > 0 || (m.fx.health || 0) < 0 || (m.fx.wellbeing || 0) < 0));
-    return `<span class="moodlet-chip ${neg ? 'neg' : 'pos'}" title="${m.label} · ещё ${m.weeksLeft} нед.">${m.icon} ${m.label}<i>${m.weeksLeft} нед.</i></span>`;
-  }).join('');
+  const careerTitle = (typeof getCareerTitle === 'function') ? getCareerTitle() : 'Игрок';
+  const tr = (typeof getGameTrait === 'function') ? getGameTrait() : null;
   document.getElementById('top-strip').innerHTML = `
     <div class="ts-main">
       <div class="tb-brand">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M4 17.5 9 11l3.4 3.2L20 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 6.5H20v4.4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
-        ${renderAvatar()}
         <div>
-          <div class="tb-name">Финансовый пульт</div>
-          <div class="tb-week" title="${goalsLabel}">Неделя ${game.week}/${game.maxWeeks} <span class="tb-dot">·</span> ${goalsLabel}</div>
+          <div class="tb-name">Финансовый пульс</div>
+          <div class="tb-sub">Экономический тренажёр · Беларусь</div>
         </div>
       </div>
-      <div class="ts-vitals">
-        <div class="vital wallet"><span class="v-label">Кошелёк</span><span class="v-value">${Math.round(game.cash)} <small>BYN</small></span>
-          <span class="v-sub ${pending > 0 ? 'warn' : ''}">${pending > 0 ? `К выплате +${Math.round(pending)}` : 'доступно сейчас'}</span></div>
-        <div class="vital goal"><span class="v-label">В зачёт</span><span class="v-value">${Math.round(savingsNet)} <small>BYN</small></span>
-          <span class="v-sub">из ${game.totalGoalCost}</span></div>
-        <div class="vital savings"><span class="v-label">Темп</span><span class="v-value">${fc.perWeek > 0 ? '+' + fc.perWeek : '—'}</span>
-          <span class="v-sub" title="Прогноз: (доход − обязательные расходы) в неделю">${fc.weeksLeft !== null ? (fc.weeksLeft + ' нед. до цели') : 'BYN в неделю'}</span></div>
+      <div class="week-pill" title="Цели: ${goalsLabel}">
+        <span class="week-dot"></span>
+        <b>Неделя ${game.week}</b>
+        <span class="week-bar"><i style="width:${progress.toFixed(1)}%"></i></span>
+        <small>${game.week} из ${game.maxWeeks}</small>
       </div>
       <div class="tb-actions">
         ${badges.join('')}
@@ -564,13 +565,12 @@ function renderTopStrip() {
         <button class="ts-btn icon tb-hide-sm" onclick="openLogModal()" title="Журнал" aria-label="Журнал">${UI_ICONS.log}</button>
         <button class="ts-btn icon" onclick="toggleTheme()" title="Сменить тему" aria-label="Сменить тему">${UI_ICONS.theme}</button>
         <button class="ts-btn icon tb-hide-xs" onclick="openTour()" title="Подсказки" aria-label="Подсказки">${UI_ICONS.help}</button>
+        <div class="profile-chip">
+          ${renderAvatar()}
+          <div><b>${careerTitle}</b><span>${tr ? `${tr.icon} ${tr.name}` : 'Персонаж'}</span></div>
+        </div>
       </div>
     </div>
-    <div class="hero-progress">
-      <div class="hp-bar"><div class="hp-fill" style="width:${progress.toFixed(1)}%"></div></div>
-      <div class="hp-forecast"><span>${diff.label}${game._monthInCrisis ? ' · кризис' : ''}</span></div>
-    </div>
-    <div class="moodlet-strip">${moodletsStrip || '<span class="moodlet-empty">✨ Активных эффектов нет</span>'}</div>
   `;
   syncSoundToggle();
 }
@@ -581,37 +581,41 @@ function renderMoneyCard() {
   const credit = game.creditDebt || 0;
   const usdInByn = game.usdCash * game.usdRate;
   const savingsNet = getSavingsNet();
+  const totalDebt = getTotalDebt();
   const auto = game._autoSavePercent || 0;
+  const goalPct = Math.min(100, Math.round(savingsNet / Math.max(1, game.totalGoalCost) * 100));
   document.getElementById('money-card').innerHTML = `
-    <div class="card-title">Деньги <span class="card-meta">${auto > 0 ? `авто ${auto}%` : 'автоперевод выкл'}</span></div>
-    <div class="wallet-label">В кошельке</div>
+    <div class="card-title">Деньги <span class="card-meta">${auto > 0 ? `авто ${auto}%` : 'вручную'}</span></div>
+    <div class="wallet-label">Свободные деньги</div>
     <div class="wallet-value"><span class="mc-big wallet">${Math.round(game.cash)}</span><span class="cur">BYN</span></div>
-    <div class="wallet-note">Переведите в накопления — только они идут в зачёт цели${pending > 0 ? ` · <b>к выплате +${Math.round(pending)}</b>` : ''}</div>
-    <div class="mc-sep"></div>
-    <div class="mc-row"><span class="lbl">Накоплено</span><span class="val mc-big savings">${Math.round(getSavingsTotal())}</span></div>
-    <div class="mc-row"><span class="lbl">Отзывный <small>8%</small></span><span class="val">${Math.round(game.depositRev)}</span></div>
-    <div class="mc-row"><span class="lbl">Безотзывный <small>11%</small></span><span class="val">${Math.round(game.depositNonRev)}</span></div>
-    <div class="mc-row mc-asset-usd"><span class="lbl">Доллары <small>$${game.usdCash.toFixed(2)}</small></span><span class="val">≈ ${Math.round(usdInByn)} BYN</span></div>
-    <div class="mc-row"><span class="lbl">Курс</span><span class="val">${game.usdRate.toFixed(2)} BYN</span></div>
-    ${getTotalDebt() > 0 ? `
-    <div class="mc-sep"></div>
-    <div class="mc-row"><span class="lbl" style="color:var(--neg)">Долг</span><span class="val neg">${Math.round(getTotalDebt())}</span></div>
-    ${micro > 0 ? `<div class="mc-row"><span class="lbl">Микрозайм <small>0,5%/нед</small></span><span class="val neg">${Math.round(micro)}</span></div>` : ''}
-    ${credit > 0 ? `<div class="mc-row"><span class="lbl">Кредит <small>12,3%/год</small></span><span class="val neg">${Math.round(credit)}</span></div>` : ''}
-    ` : ''}
-    ${game._restructureDebt > 0 ? `
-    <div class="mc-sep"></div>
-    <div class="mc-row"><span class="lbl">Реструктуризация</span><span class="val neg">${Math.round(game._restructureDebt)}</span></div>
-    ` : ''}
-    ${game.mortgage.active ? `
-    <div class="mc-sep"></div>
-    <div class="mc-row"><span class="lbl">Ипотека</span><span class="val neg">${Math.round(game.mortgage.remaining)}</span></div>
-    ` : ''}
-    <div class="mc-sep"></div>
-    <div class="mc-row mc-goal-row"><span class="lbl">В зачёт цели</span><span class="val mc-big goal">${Math.round(savingsNet)}</span></div>
-    <div class="wallet-note">Цель: ${Math.round(savingsNet)} из ${game.totalGoalCost} BYN · ${Math.min(100, Math.round(savingsNet / Math.max(1, game.totalGoalCost) * 100))}%</div>
+    <div class="money-delta">${pending > 0 ? `<span class="money-up">+${Math.round(pending)} BYN</span> к выплате` : '<span class="money-up soft">доступно сейчас</span>'}</div>
+    <div class="money-actions">
+      <button class="btn primary money-btn" onclick="quickSavePercent(10)" title="Отложить 10% суммы в кошельке">Отложить 10%</button>
+      <button class="btn secondary money-btn" onclick="openTransferModal()">Перевести</button>
+    </div>
+    <div class="money-goal-row"><span>В зачёт цели</span><b>${Math.round(savingsNet)} BYN</b></div>
     <details class="money-more" ${moneyMoreOpen ? 'open' : ''} ontoggle="moneyMoreOpen=this.open">
-      <summary>Автоперевод и своя сумма</summary>
+      <summary>Накопления, долги и автоперевод</summary>
+      <div class="mc-row"><span class="lbl">Накоплено</span><span class="val mc-big savings">${Math.round(getSavingsTotal())}</span></div>
+      <div class="mc-row"><span class="lbl">Отзывный <small>8%</small></span><span class="val">${Math.round(game.depositRev)}</span></div>
+      <div class="mc-row"><span class="lbl">Безотзывный <small>11%</small></span><span class="val">${Math.round(game.depositNonRev)}</span></div>
+      <div class="mc-row mc-asset-usd"><span class="lbl">Доллары <small>$${game.usdCash.toFixed(2)}</small></span><span class="val">≈ ${Math.round(usdInByn)} BYN</span></div>
+      <div class="mc-row"><span class="lbl">Курс</span><span class="val">${game.usdRate.toFixed(2)} BYN</span></div>
+      ${totalDebt > 0 ? `
+      <div class="mc-sep"></div>
+      <div class="mc-row"><span class="lbl" style="color:var(--neg)">Долг</span><span class="val neg">${Math.round(totalDebt)}</span></div>
+      ${micro > 0 ? `<div class="mc-row"><span class="lbl">Микрозайм <small>0,5%/нед</small></span><span class="val neg">${Math.round(micro)}</span></div>` : ''}
+      ${credit > 0 ? `<div class="mc-row"><span class="lbl">Кредит <small>12,3%/год</small></span><span class="val neg">${Math.round(credit)}</span></div>` : ''}
+      ` : ''}
+      ${game._restructureDebt > 0 ? `
+      <div class="mc-row"><span class="lbl">Реструктуризация</span><span class="val neg">${Math.round(game._restructureDebt)}</span></div>
+      ` : ''}
+      ${game.mortgage.active ? `
+      <div class="mc-row"><span class="lbl">Ипотека</span><span class="val neg">${Math.round(game.mortgage.remaining)}</span></div>
+      ` : ''}
+      <div class="mc-sep"></div>
+      <div class="mc-row mc-goal-row"><span class="lbl">В зачёт цели</span><span class="val mc-big goal">${Math.round(savingsNet)}</span></div>
+      <div class="wallet-note">Цель: ${Math.round(savingsNet)} из ${game.totalGoalCost} BYN · ${goalPct}%</div>
       <div class="autosave">
         <button class="auto-pill ${auto === 0 ? 'active' : ''}" onclick="setAutoSave(0)" title="Не переводить автоматически">Выкл</button>
         <button class="auto-pill ${auto === 10 ? 'active' : ''}" onclick="setAutoSave(10)" title="10% зарплаты в отзывный вклад">10%</button>
@@ -623,7 +627,6 @@ function renderMoneyCard() {
         <button onclick="quickSaveAmount()">Отложить</button>
       </div>
     </details>
-    <button class="transfer-btn" onclick="openTransferModal()">Перевести в накопление</button>
   `;
 }
 
@@ -661,7 +664,7 @@ function renderGoalCard() {
       <span class="gi-cost" title="Цель: ${costLabel}">${Math.round(savedForGoal)} / ${cost} BYN<br><small>${pct}%</small></span></div>`;
   }).join('');
   document.getElementById('goal-card').innerHTML = `
-    <div class="card-title">Прогресс к целям <span class="card-meta">${game.goals.length} ${game.goals.length === 1 ? 'цель' : 'цели'}</span></div>
+    <div class="card-title">Цели <span class="card-meta">${game.goals.length} ${game.goals.length === 1 ? 'цель' : 'цели'}</span></div>
     <div class="goal-ring-wrap">
       <div class="goal-ring">
         <svg viewBox="0 0 76 76">
@@ -768,6 +771,22 @@ function renderWeekPlan() {
   el.innerHTML = html;
 }
 
+/* Фильтр карточек действий */
+let actionFilter = 'all';
+function setActionFilter(filter) {
+  actionFilter = filter || 'all';
+  renderPhase();
+}
+function getActionTagInfo(a) {
+  const preview = getActionPreview(a);
+  if (a.type === 'essential' || a.group === 'Обязательное') return { text: 'Обязательно', cls: 'must' };
+  if (a.type === 'income') return { text: 'Доход', cls: 'plus' };
+  if (preview === '0 BYN') return { text: 'Бесплатно', cls: 'plus' };
+  if (a.type === 'health') return { text: 'Здоровье', cls: 'soft' };
+  if (a.type === 'family' || a.id === 'pet_time') return { text: 'Семья', cls: 'soft' };
+  return { text: 'Досуг', cls: 'soft' };
+}
+
 /* ===== ФАЗЫ ===== */
 function renderPhase() {
   const el = document.getElementById('phase-content');
@@ -782,54 +801,82 @@ function renderPhase() {
     const billsHint = isMonthlyBillsWeek() ? ' · счета' : '';
     const debtHint = isMonthlyBillsWeek() && getTotalDebt() > 0 ? ` · долг ${getMinDebtPayment()} BYN` : '';
     const pendingHint = (game.pendingIncome || 0) > 0 ? ` · к выплате ${Math.round(game.pendingIncome)}` : '';
-
-    // Группы действий
-    const groups = { 'Обязательное': [], 'Доход': [], 'Досуг и здоровье': [], 'Семья и питомцы': [] };
     const needsFilter = game.selectedNeedsFilter || null;
-    for (const a of available) {
+    const isEssential = a => (a.type === 'essential' || a.group === 'Обязательное');
+    const isIncome = a => a.type === 'income';
+    const isFree = a => getActionPreview(a) === '0 BYN';
+    const isLeisure = a => !isEssential(a) && !isIncome(a) && !isFree(a);
+    const counts = {
+      all: available.length,
+      essential: available.filter(isEssential).length,
+      free: available.filter(isFree).length,
+      income: available.filter(isIncome).length,
+      leisure: available.filter(isLeisure).length
+    };
+    const filterDefs = [
+      ['all', 'Все', counts.all],
+      ['essential', 'Обязательные', counts.essential],
+      ['free', 'Бесплатные', counts.free],
+      ['income', 'Доход', counts.income],
+      ['leisure', 'Досуг и здоровье', counts.leisure]
+    ];
+    const filterHtml = filterDefs.map(([id, label, count]) =>
+      `<button class="filter ${actionFilter === id ? 'active' : ''}" onclick="setActionFilter('${id}')">${label} <em>${count}</em></button>`).join('');
+    const rank = a => isEssential(a) ? 0 : isIncome(a) ? 1 : isFree(a) ? 2 : 3;
+    const visible = available.filter(a => {
       if (needsFilter && typeof actionMatchesNeed === 'function' && !actionMatchesNeed(a, needsFilter)) {
-        // keep essential actions always visible
-        if (!(a.type === 'essential' || a.group === 'Обязательное')) continue;
+        if (!isEssential(a)) return false;
       }
-      const groupName = a.group || (a.type === 'income' ? 'Доход' : a.type === 'family' || a.id === 'pet_time' ? 'Семья и питомцы' : 'Досуг и здоровье');
-      (groups[groupName] || groups['Досуг и здоровье']).push(a);
-    }
-    const groupHtml = Object.keys(groups).filter(k => groups[k].length).map(k => {
-      const list = groups[k];
-      const autoIds = k === 'Обязательное' ? getEssentialActions() : [];
-      return `<div class="action-group">
-        <div class="action-group-title">${k}<span class="agt-hint">${k === 'Обязательное' ? 'уже выбраны — снимите, если сознательно пропускаете' : ''}</span></div>
-        <div class="actions-grid">
-          ${list.map(a => {
-            const sel = game.selectedActions.includes(a.id);
-            const dimmed = !sel && atLimit ? 'dimmed' : '';
-            const auto = autoIds.includes(a.id) && sel ? 'auto-on' : '';
-            return `<div class="action-card ${sel ? 'selected' : ''} ${dimmed} ${auto}" onclick="toggleAction('${a.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')toggleAction('${a.id}')">
-              <span class="ac-amt">${getActionPreview(a)}</span>
-              <span class="ac-icon">${a.icon}</span>
-              <div class="ac-title">${a.name}</div>
-              <div class="ac-desc">${a.desc}</div>
-            </div>`;
-          }).join('')}
+      if (actionFilter === 'essential') return isEssential(a);
+      if (actionFilter === 'free') return isFree(a);
+      if (actionFilter === 'income') return isIncome(a);
+      if (actionFilter === 'leisure') return isLeisure(a);
+      return true;
+    }).sort((a, b) => rank(a) - rank(b));
+    const autoIds = getEssentialActions();
+    const cardsHtml = visible.length ? visible.map(a => {
+      const sel = game.selectedActions.includes(a.id);
+      const dimmed = !sel && atLimit ? 'dimmed' : '';
+      const auto = autoIds.includes(a.id) && sel ? 'auto-on' : '';
+      const preview = getActionPreview(a);
+      const tag = getActionTagInfo(a);
+      const priceCls = (a.type === 'income' || preview.startsWith('+')) ? 'income' : (preview === '0 BYN' ? 'free' : '');
+      return `<div class="action-card ${sel ? 'selected' : ''} ${dimmed} ${auto}" onclick="toggleAction('${a.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')toggleAction('${a.id}')">
+        <div class="action-top">
+          <span class="action-icon">${a.icon}</span>
+          <span class="action-check">${sel ? '✓' : '+'}</span>
+        </div>
+        <div class="action-title">${a.name}</div>
+        <div class="action-desc">${a.desc}</div>
+        <div class="action-bottom">
+          <span class="action-tag ${tag.cls}">${tag.text}</span>
+          <span class="action-price ${priceCls}">${preview}</span>
         </div>
       </div>`;
-    }).join('');
-
-    const avatarReaction = game.mood < 35 ? '😟 Вы выглядите подавленно — риск заболеть выше.' :
-      ((game.stress || 0) > 70 ? '😰 Стресс зашкаливает — легко сорваться на импульсивную покупку.' :
-      (game.mood >= 70 ? '😊 Вы в хорошем настроении — отличное время для планов.' : '😐 Настроение ровное.'));
-    html = `<div class="phase phase--fixed">
+    }).join('') : `<div class="actions-empty">Нет действий под этот фильтр. <button class="link-btn" onclick="setActionFilter('all')">Показать все</button></div>`;
+    const dots = Array.from({ length: game.maxPicks }, (_, i) => `<i class="${i < counter ? 'on' : ''}"></i>`).join('');
+    html = `<div class="phase phase--fixed phase--select">
       <div class="phase-scroll">
-        <div class="phase-head">
-          <div class="phase-title">Неделя ${game.week}: выберите ${game.maxPicks} действий<span class="pt-hint">${salaryHint}${billsHint}${debtHint}${pendingHint}</span></div>
-          <div class="counter ${atLimit ? 'full' : ''}">Выбрано: ${counter} / ${game.maxPicks}</div>
+        <div class="week-head">
+          <div>
+            <div class="eyebrow">План на неделю</div>
+            <h2 class="week-title">Выберите ${game.maxPicks} действий</h2>
+            <p class="week-sub">Обязательные уже выбраны — снимите лишнее или добавьте своё.<span class="pt-hint">${salaryHint}${billsHint}${debtHint}${pendingHint}</span></p>
+          </div>
+          <div class="counter-pill ${atLimit ? 'full' : ''}">Выбрано <b>${counter} / ${game.maxPicks}</b></div>
         </div>
-        <div class="avatar-reaction"><span class="avatar-reaction-av">${renderAvatar()}</span>${avatarReaction}</div>
         ${renderInterruptCard()}
-        ${groupHtml}
-      </div>
-      <div class="phase-actions">
-        <button class="btn success" onclick="confirmSelection()" ${counter > 0 ? '' : 'disabled'}>Подтвердить</button>
+        <div class="actions-card">
+          <div class="filters">${filterHtml}</div>
+          <div class="actions-grid-new">${cardsHtml}</div>
+          <div class="actions-foot">
+            <div class="progress-dots">${dots}</div>
+            <span class="hintline"><b>${counter} из ${game.maxPicks}</b> действий выбрано</span>
+            <span class="spacer"></span>
+            <button class="btn secondary" onclick="resetOptionalActions()">Сбросить</button>
+            <button class="btn primary" onclick="confirmSelection()" ${counter > 0 ? '' : 'disabled'}>Подтвердить неделю →</button>
+          </div>
+        </div>
       </div>
     </div>`;
 

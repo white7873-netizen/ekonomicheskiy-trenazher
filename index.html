@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru" data-theme="light">
 <head>
   <meta charset="UTF-8">
@@ -16,7 +16,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=82">
+  <link rel="stylesheet" href="style.css?v=83">
 </head>
 <body>
 <div id="app">
@@ -203,10 +203,17 @@
       <aside class="left-rail">
         <div class="card" id="money-card"></div>
         <div class="card" id="goal-card"></div>
+        <div class="card tip-card">
+          <div class="tip-ico">💡</div>
+          <b>Совет недели</b>
+          <p>Отложите 10% от суммы в кошельке сразу после дохода — так проще не потратить лишнее.</p>
+        </div>
       </aside>
       <main class="main-col">
-    <div class="panel-card" id="needs-panel"></div>
-    <div class="panel-card" id="character-panel"></div>
+        <div class="card state-card">
+          <div id="character-panel"></div>
+          <div id="needs-panel"></div>
+        </div>
         <div id="phase-content"></div>
       </main>
       <aside class="right-rail">
@@ -279,9 +286,8 @@
 
 <div class="toast-stack" id="toast-stack"></div>
 
-<script src="data.js?v=82"></script>
-<script src="game.js?v=82"></script>
-<script src="ui.js?v=82"></script>
+<script src="data.js?v=83"></script>
+<script src="game.js?v=83"></script>
+<script src="ui.js?v=83"></script>
 </body>
 </html>
-
