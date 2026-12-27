@@ -2,6 +2,17 @@
    Экономический тренажёр РБ · v6.1 — данные (цели, действия, события)
    ========================================================================== */
 
+/* ---------- Ориентиры расходов по стране (Беларусь, 2026) ----------
+   Белстат, III кв. 2026: расходы на потребление — 2084,7 BYN/мес
+   на домашнее хозяйство (~2,9 чел.): продукты 35,4%, непродовольственные
+   товары 36,2%, услуги 26,2%. Средняя зарплата (начисленная) — 3083,5 BYN.
+   Значения по умолчанию и пресеты ниже приведены к этим ориентирам:
+   ЖКХ ~180, аренда 1-к. ~1000, продукты 95/нед (семья 2+1),
+   транспорт 18/нед, развлечения 30/нед, аптека 60, связь 55,
+   спортзал 25, одежда взрослая 80 (+60 супругу), детская 50/70/90,
+   бытовая химия 40, страховка здоровья 40, имущества 25.
+   Редкие события (SITUATIONS, LIFE_EVENTS, ремонты) — разовые суммы РБ 2026. */
+
 /* ---------- Цели ---------- */
 const GOALS = [
   { key: 'phone', name: 'Телефон', cost: 3000, emoji: '📱',
@@ -88,7 +99,7 @@ const WISHES = [
     check: (g) => g.selectedActions.includes('overtime') || g.selectedActions.includes('side') || g.selectedActions.includes('side_offer'),
     reward: (g) => { g.cash += 40; },
     fear: (g) => { g.mood = clamp(g.mood - 3, 0, 100); },
-    rewardText: '+40 ₽ к кошельку', fearText: '−3 настроение' }
+    rewardText: '+40 BYN к кошельку', fearText: '−3 настроение' }
 ];
 
 const REL_TYPES = ['spouse', 'kids', 'friends'];
@@ -137,21 +148,21 @@ const CHARACTERS = [
     values: { startCash: 500, salary: 1200, salaryMode: 'net', housingType: 'own', rent: 750,
       hasSpouse: '0', spouseIncome: 0, kidsYoung: 0, kidsMid: 0, kidsAdult: 0, catsStart: 0, dogsStart: 0,
       utilitiesMonth: 40, pharmacyMonth: 20, connectMonth: 25, gymMonth: 0, fuelMonth: 0,
-      foodWeek: 70, transportWeek: 10, entertainmentWeek: 40, insHealth: true, insProperty: false,
+      foodWeek: 60, transportWeek: 8, entertainmentWeek: 20, insHealth: true, insProperty: false,
       inflationYear: 6, mortgageDown: 20, mortgageRateDiff: 10.9, mortgageRateAnn: 14.5, usdRate: 3.3, startMonth: null } },
   { key: 'family', emoji: '👨‍👩‍👧', name: 'Молодая семья', desc: 'Супруг(а) и ребёнок, съёмное жильё. Цель — отпуск и подушка.',
     goals: ['vacation', 'emergency'], period: '12m', difficulty: 'normal',
-    values: { startCash: 1000, salary: 2800, salaryMode: 'net', housingType: 'rent', rent: 750,
+    values: { startCash: 1000, salary: 2800, salaryMode: 'net', housingType: 'rent', rent: 1000,
       hasSpouse: '1', spouseIncome: 1600, kidsYoung: 1, kidsMid: 0, kidsAdult: 0, catsStart: 0, dogsStart: 0,
-      utilitiesMonth: 120, pharmacyMonth: 70, connectMonth: 25, gymMonth: 45, fuelMonth: 0,
-      foodWeek: 140, transportWeek: 15, entertainmentWeek: 60, insHealth: true, insProperty: false,
+      utilitiesMonth: 160, pharmacyMonth: 60, connectMonth: 55, gymMonth: 30, fuelMonth: 0,
+      foodWeek: 95, transportWeek: 12, entertainmentWeek: 30, insHealth: true, insProperty: false,
       inflationYear: 6, mortgageDown: 20, mortgageRateDiff: 10.9, mortgageRateAnn: 14.5, usdRate: 3.3, startMonth: null } },
   { key: 'pro', emoji: '💼', name: 'Опытный копитель', desc: 'Стабильный доход, своё жильё, питомец. Цель — машина и квартира.',
     goals: ['car', 'apartment'], period: '12m', difficulty: 'crisis',
     values: { startCash: 3000, salary: 4200, salaryMode: 'gross', housingType: 'own', rent: 750,
       hasSpouse: '1', spouseIncome: 2200, kidsYoung: 0, kidsMid: 1, kidsAdult: 0, catsStart: 1, dogsStart: 0,
-      utilitiesMonth: 140, pharmacyMonth: 80, connectMonth: 30, gymMonth: 45, fuelMonth: 120,
-      foodWeek: 170, transportWeek: 20, entertainmentWeek: 70, insHealth: true, insProperty: true,
+      utilitiesMonth: 180, pharmacyMonth: 70, connectMonth: 60, gymMonth: 35, fuelMonth: 180,
+      foodWeek: 100, transportWeek: 15, entertainmentWeek: 35, insHealth: true, insProperty: true,
       inflationYear: 6, mortgageDown: 20, mortgageRateDiff: 10.9, mortgageRateAnn: 14.5, usdRate: 3.3, startMonth: null } }
 ];
 
@@ -161,7 +172,7 @@ const WEEKLY_CHALLENGES = [
     desc: 'Не выбирай кафе, кино и хобби на этой неделе.',
     check: (g) => !g.selectedActions.includes('cafe') && !g.selectedActions.includes('cinema') && !g.selectedActions.includes('hobby'),
     reward: (g) => { g.mood = clamp(g.mood + 5, 0, 100); g.cash += 50; },
-    rewardText: '+5 настроение, +50 ₽' },
+    rewardText: '+5 настроение, +50 BYN' },
   { id: 'sport_week', icon: '💪', title: 'Спорт-неделя',
     desc: 'Выбери отдых и аптеку (доп.) на этой неделе.',
     check: (g) => g.selectedActions.includes('rest') && g.selectedActions.includes('pharmacyW'),
@@ -171,12 +182,12 @@ const WEEKLY_CHALLENGES = [
     desc: 'Возьми сверхурочные и подработку на этой неделе.',
     check: (g) => g.selectedActions.includes('overtime') && g.selectedActions.includes('side'),
     reward: (g) => { g.cash += 100; },
-    rewardText: '+100 ₽ премия' },
+    rewardText: '+100 BYN премия' },
   { id: 'save_30', icon: '🛡️', title: 'Финансовая дисциплина',
     desc: 'Переведи в накопления ≥30% дохода этой недели.',
     check: (g) => g._transferredThisWeek >= g._incomeThisWeek * 0.3 && g._incomeThisWeek > 0,
     reward: (g) => { g.depositRev += 50; },
-    rewardText: '+50 ₽ на вклад' },
+    rewardText: '+50 BYN на вклад' },
   { id: 'family_week', icon: '👨‍👩‍👧', title: 'Семейная неделя',
     desc: 'Выход с семьёй + свидание (если есть семья).',
     check: (g) => g.selectedActions.includes('family_out') && (!g.family.spouse || g.selectedActions.includes('spouse_date')),
@@ -201,12 +212,12 @@ const WEEKLY_CHALLENGES = [
       return sum <= Math.max(150, g._incomeThisWeek * 0.10);
     },
     reward: (g) => { g.cash += 80; },
-    rewardText: '+80 ₽' },
+    rewardText: '+80 BYN' },
   { id: 'side_offer_week', icon: '🛠️', title: 'Подработка по объявлению',
     desc: 'Прими предложение подработки на этой неделе.',
     check: (g) => g.selectedActions.includes('side_offer'),
     reward: (g) => { g.cash += 50; },
-    rewardText: '+50 ₽ бонус к подработке' },
+    rewardText: '+50 BYN бонус к подработке' },
   { id: 'pet_breed_week', icon: '🐱', title: 'Потомство',
     desc: 'Сведи питомцев на этой неделе.',
     check: (g) => g.selectedActions.includes('pet_breed'),
@@ -216,7 +227,7 @@ const WEEKLY_CHALLENGES = [
 
 /* ---------- Достижения ---------- */
 const ACHIEVEMENTS = [
-  { id: 'first_1000', icon: '🥇', title: 'Первая тысяча', desc: 'Накопить 1000 ₽', check: (g) => getSavingsNet() >= 1000 },
+  { id: 'first_1000', icon: '🥇', title: 'Первая тысяча', desc: 'Накопить 1000 BYN', check: (g) => getSavingsNet() >= 1000 },
   { id: 'no_debt', icon: '🏆', title: 'Без долгов', desc: 'Пройти игру без кредитов', check: (g) => g.phase === 'over' && g.won && !g._everHadDebt },
   { id: 'cushion', icon: '🛡️', title: 'Подушка готова', desc: 'Накопить 3 мес. расходов', check: (g) => getSavingsNet() >= g._emergencyCost && g._emergencyCost > 0 },
   { id: 'investor', icon: '💰', title: 'Инвестор', desc: 'Держать деньги в 3 инструментах одновременно',
@@ -268,7 +279,7 @@ const ACTIONS_POOL = [
   { id: 'overtime', icon: '⚡', name: 'Сверхурочные', desc: '+25% ставки (к ЗП), −10 настр., −4 здор.', type: 'income' },
   { id: 'side', icon: '💻', name: 'Подработка', desc: '+15% ставки (к ЗП), −2 здоровье', type: 'income' },
   { id: 'rest', icon: '🏖️', name: 'Отдых', desc: '+15 настроение, +5 здоровье, +3 благополучие', type: 'rest' },
-  { id: 'food', icon: '🛒', name: 'Продукты (базово)', desc: 'Базовый набор на неделю: +35 к сытости. Без них: голод −30, −5 здор., −10 настр.', type: 'essential', group: 'Обязательное' },
+  { id: 'food', icon: '🛒', name: 'Продукты (базово)', desc: 'Базовый набор на неделю: +35 к сытости. Без них: сытость −30, −5 здор., −10 настр.', type: 'essential', group: 'Обязательное' },
   { id: 'food_plus', icon: '🥗', name: 'Качественные продукты', desc: 'Мясо, рыба, овощи, фрукты: +50 к сытости, +3 здоровье, +3 настроение', type: 'essential', group: 'Обязательное' },
   { id: 'food_premium', icon: '🍣', name: 'Деликатесы и ресторан', desc: 'Праздничный стол и доставка: +60 к сытости, +6 здоровье, +8 настроение', type: 'essential', group: 'Обязательное' },
   { id: 'transport', icon: '🚌', name: 'Транспорт', desc: 'Проезд на неделю, если нет авто', type: 'essential', group: 'Обязательное', requires: () => !game.hasCar },
@@ -276,15 +287,25 @@ const ACTIONS_POOL = [
   { id: 'cinema', icon: '🎬', name: 'Кино', desc: 'Настроение +10, благополучие +4', type: 'leisure' },
   { id: 'hobby', icon: '🎁', name: 'Хобби', desc: 'Настроение +7, благополучие +2', type: 'leisure' },
   { id: 'walk', icon: '🚶', name: 'Прогулка', desc: 'Бесплатно, +4 настроение, благополучие +3 (с семьёй +5)', type: 'leisure' },
-  { id: 'clothes_new', icon: '👕', name: 'Обновить гардероб', desc: 'Новая одежда и обувь: −180 ₽, +5 настроение, +8 благополучие', type: 'leisure' },
+  { id: 'clothes_new', icon: '👕', name: 'Обновить гардероб', desc: 'Новая одежда и обувь: −180 BYN, +5 настроение, +8 благополучие', type: 'leisure' },
   { id: 'pharmacyW', icon: '💊', name: 'Аптека (доп.)', desc: 'Здоровье +5', type: 'health' },
-  { id: 'family_out', icon: '🎡', name: 'Выход с семьёй', desc: '−80 ₽, +15 настроение, +3 здоровье, +6 благополучие', type: 'family', requires: () => game.family.spouse || totalKids() > 0 },
+  { id: 'family_out', icon: '🎡', name: 'Выход с семьёй', desc: '−80 BYN, +15 настроение, +3 здоровье, +6 благополучие', type: 'family', requires: () => game.family.spouse || totalKids() > 0 },
   { id: 'kids_act', icon: '🎨', name: 'Кружок/секция', desc: 'Развитие детей: пропуск — −20 счастье', type: 'family', group: 'Обязательное', requires: () => totalKids() > 0 },
   { id: 'pet_time', icon: '🐾', name: 'Время с питомцем', desc: 'Бесплатно, +5 настроение', type: 'leisure', requires: () => totalPets() > 0 },
-  { id: 'friends_meet', icon: '👫', name: 'Встреча с друзьями', desc: '−50 ₽, +8 настроение, +4 благополучие, отношения с друзьями +9', type: 'leisure' },
-  { id: 'sport', icon: '🏃', name: 'Спортзал', desc: '−40 ₽, +6 здоровье, −5 стресс, опыт «Здоровье»', type: 'health' },
-  { id: 'spouse_date', icon: '💑', name: 'Свидание', desc: '−60 ₽, +12 настроение, +5 благополучие', type: 'family', requires: () => game.family.spouse },
-  { id: 'impulse_buy', icon: '🛍️', name: 'Неплановая покупка', desc: 'Вещь, которая не нужна, но хочется. −120 ₽, +12 настр.', type: 'leisure' }
+  { id: 'friends_meet', icon: '👫', name: 'Встреча с друзьями', desc: '−50 BYN, +8 настроение, +4 благополучие, отношения с друзьями +9', type: 'leisure' },
+  { id: 'sport', icon: '🏃', name: 'Спортзал', desc: '−40 BYN, +6 здоровье, −5 стресс, опыт «Здоровье»', type: 'health' },
+  { id: 'spouse_date', icon: '💑', name: 'Свидание', desc: '−60 BYN, +12 настроение, +5 благополучие', type: 'family', requires: () => game.family.spouse },
+  { id: 'impulse_buy', icon: '🛍️', name: 'Неплановая покупка', desc: 'Вещь, которая не нужна, но хочется. −120 BYN, +12 настр.', type: 'leisure' },
+  { id: 'home_workout', icon: '🤸', name: 'Домашняя тренировка', desc: 'Бесплатно: +3 здоровье, −3 стресс, +1 настроение', type: 'health' },
+  { id: 'meditate', icon: '🧘', name: 'Медитация', desc: 'Бесплатно: −6 стресс, +3 настроение, +1 благополучие', type: 'leisure' },
+  { id: 'read_book', icon: '📖', name: 'Чтение книги', desc: 'Бесплатно: +4 настроение, +2 благополучие, −2 стресс', type: 'leisure' },
+  { id: 'home_cinema', icon: '🍿', name: 'Домашний киносеанс', desc: 'Бесплатно: +5 настроение, +2 благополучие, −2 стресс', type: 'leisure' },
+  { id: 'call_friends', icon: '📱', name: 'Звонок друзьям', desc: 'Бесплатно: +4 настроение, +2 благополучие, отношения с друзьями +5', type: 'leisure' },
+  { id: 'coffee_break', icon: '☕', name: 'Кофе с собой', desc: '−35 BYN, +4 настроение, −2 стресс', type: 'leisure' },
+  { id: 'massage', icon: '💆', name: 'Массаж', desc: '−90 BYN, +6 здоровье, −10 стресс, +3 настроение', type: 'health' },
+  { id: 'friends_dinner', icon: '🍽️', name: 'Ужин с друзьями', desc: '−70 BYN, +8 настроение, +3 благополучие, отношения с друзьями +8', type: 'leisure' },
+  { id: 'delivery_food', icon: '🛵', name: 'Доставка еды', desc: '−55 BYN, +25 сытость, +5 настроение, +1 благополучие', type: 'leisure' },
+  { id: 'museum', icon: '🖼️', name: 'Музей или выставка', desc: '−45 BYN, +6 настроение, +3 благополучие', type: 'leisure' }
 ];
 
 /* ---------- Случайные ситуации недели ---------- */
@@ -396,7 +417,7 @@ const LIFE_EVENTS = [
   { id: 'moving_offer', title: 'Предложение переехать', icon: '🏠', desc: 'Друзья зовут переехать в другой город. Переезд 300 BYN, зарплата +10%.',
     options: [ { label: '🏠 Остаться', apply: (g) => { } }, { label: '✈️ Переехать (−300, +10% к ЗП)', apply: (g) => { g.cash -= 300; g.salaryMonth = Math.round(g.salaryMonth * 1.1); g.salaryWeek = g.salaryMonth / 4.33; } } ] },
   { id: 'baby_news', title: 'Пополнение в семье', icon: '👶', desc: 'Скоро в семье появится ребёнок!', cond: () => game.family.spouse && totalKids() < 4,
-    options: [ { label: '👶 Подготовиться (−300, ребёнок)', apply: (g) => { g.cash -= 300; g.family.kids.young++; if (totalKids() >= 3) g.maxPicks = 4; g.mood = clamp(g.mood + 10, 0, 100); } }, { label: '👶 Спонтанно (−500, ребёнок)', apply: (g) => { g.cash -= 500; g.family.kids.young++; if (totalKids() >= 3) g.maxPicks = 4; g.mood = clamp(g.mood + 15, 0, 100); } } ] },
+  options: [ { label: '👶 Подготовиться (−300, ребёнок)', apply: (g) => { g.cash -= 300; g.family.kids.young++; g.mood = clamp(g.mood + 10, 0, 100); } }, { label: '👶 Спонтанно (−500, ребёнок)', apply: (g) => { g.cash -= 500; g.family.kids.young++; g.mood = clamp(g.mood + 15, 0, 100); } } ] },
   { id: 'salary_cut', title: 'Сокращение зарплаты', icon: '📉', desc: 'Компания переживает трудные времена — предложили урезать оклад на 15%.',
     options: [ { label: '😔 Согласиться (−15% к ЗП)', apply: (g) => { g.salaryMonth = Math.round(g.salaryMonth * 0.85); g.salaryWeek = g.salaryMonth / 4.33; } }, { label: '🚪 Уволиться (ЗП −40%)', apply: (g) => { g.salaryMonth = Math.round(g.salaryMonth * 0.6); g.salaryWeek = g.salaryMonth / 4.33; g.mood = clamp(g.mood - 15, 0, 100); } } ] },
   { id: 'tax_refund', title: 'Налоговый вычет', icon: '🧾', desc: 'Пришёл налоговый вычет — 250 BYN. Что с ним делать?',
@@ -417,10 +438,124 @@ const LIFE_EVENTS = [
 
 /* ---------- Эпилог: выбор после победы ---------- */
 const EPILOGUE_CHOICES = [
-  { id: 'treat', label: '🎉 Отпраздновать', text: 'Семья и друзья собираются на ужин. Вы тратите 200 ₽ из кошелька, но эмоции бесценны.' },
+  { id: 'treat', label: '🎉 Отпраздновать', text: 'Семья и друзья собираются на ужин. Вы тратите 200 BYN из кошелька, но эмоции бесценны.' },
   { id: 'invest', label: '📈 Вложить остаток', text: 'Остаток средств отправляется на вклад: +5% к итоговому капиталу.' },
   { id: 'save', label: '🛡️ Оставить в резерве', text: 'Вы ничего не тратите — резерв остаётся на будущее.' }
 ];
 
 /* ---------- Контракт / код ---------- */
 const CODE_LINE = 'Код доступа к отчёту: RB6-' + Math.floor(1000 + Math.random() * 9000);
+
+/* ==========================================================================
+   v8: ДИНАМИКА И ВОВЛЕЧЁННОСТЬ
+   ========================================================================== */
+
+/* ---------- Мудлеты: временные эффекты с иконкой и сроком ---------- */
+// Начисляются при действиях, желаниях, событиях. Эффект применяется сразу,
+// а weeks — сколько недель мудлет висит на персонаже (для мотивации и отчёта).
+const ACTION_MOODLETS = {
+  cafe: { label: 'Вкусный кофе', icon: '☕', fx: { mood: 2 }, weeks: 2 },
+  cinema: { label: 'Хорошее кино', icon: '🎬', fx: { mood: 3, stress: -2 }, weeks: 2 },
+  hobby: { label: 'Любимое дело', icon: '🎨', fx: { wellbeing: 3 }, weeks: 2 },
+  walk: { label: 'Свежий воздух', icon: '🌳', fx: { stress: -3 }, weeks: 2 },
+  rest: { label: 'Хорошо отдохнул', icon: '😌', fx: { stress: -3, health: 1 }, weeks: 2 },
+  sport: { label: 'Спортзал', icon: '💪', fx: { health: 2 }, weeks: 3 },
+  family_out: { label: 'Время с семьёй', icon: '👨‍👩‍👧', fx: { wellbeing: 3 }, weeks: 2 },
+  spouse_date: { label: 'Свидание', icon: '❤️', fx: { wellbeing: 3 }, weeks: 2 },
+  friends_meet: { label: 'Встреча с друзьями', icon: '👫', fx: { wellbeing: 2 }, weeks: 2 },
+  kids_act: { label: 'Радость ребёнка', icon: '🧸', fx: { wellbeing: 2 }, weeks: 1 },
+  food_plus: { label: 'Полезная еда', icon: '🥗', fx: { health: 1 }, weeks: 1 },
+  food_premium: { label: 'Деликатесы', icon: '🍣', fx: { mood: 2 }, weeks: 2 },
+  clothes_new: { label: 'Обновка', icon: '👕', fx: { mood: 2 }, weeks: 2 },
+  overtime: { label: 'Переработка', icon: '⚡', fx: { stress: 3 }, weeks: 1 },
+  side: { label: 'Халтура', icon: '💻', fx: { stress: 2 }, weeks: 1 },
+  pet_time: { label: 'Время с питомцем', icon: '🐾', fx: { mood: 2, stress: -2 }, weeks: 2 },
+  impulse: { label: 'Импульсивная покупка', icon: '🛍️', fx: { mood: 3, stress: -1 }, weeks: 1 },
+  home_workout: { label: 'Зарядка', icon: '🤸', fx: { health: 1, stress: -2 }, weeks: 2 },
+  meditate: { label: 'Спокойный ум', icon: '🧘', fx: { stress: -3 }, weeks: 2 },
+  read_book: { label: 'Прочитанная книга', icon: '📖', fx: { mood: 2, wellbeing: 1 }, weeks: 2 },
+  home_cinema: { label: 'Киновечер дома', icon: '🍿', fx: { mood: 2, stress: -1 }, weeks: 2 },
+  call_friends: { label: 'Разговор с друзьями', icon: '📱', fx: { mood: 1, wellbeing: 1 }, weeks: 2 },
+  coffee_break: { label: 'Кофе с собой', icon: '☕', fx: { mood: 2 }, weeks: 2 },
+  massage: { label: 'Массаж', icon: '💆', fx: { health: 2, stress: -3 }, weeks: 3 },
+  friends_dinner: { label: 'Ужин с друзьями', icon: '🍽️', fx: { mood: 2, wellbeing: 2 }, weeks: 2 },
+  delivery_food: { label: 'Вкусная доставка', icon: '🛵', fx: { mood: 2 }, weeks: 1 },
+  museum: { label: 'Культурный вечер', icon: '🖼️', fx: { mood: 2, wellbeing: 2 }, weeks: 2 }
+};
+
+/* ---------- Желания: тексты мудлетов за исполнение ---------- */
+const WISH_MOODLETS = {
+  save_wish: { label: 'Отложил деньги', icon: '💾', fx: { mood: 2 }, weeks: 2 },
+  rest_wish: { label: 'Отдых по душе', icon: '🏖️', fx: { mood: 2 }, weeks: 2 },
+  family_wish: { label: 'Тёплое время с семьёй', icon: '👨‍👩‍👧', fx: { wellbeing: 2 }, weeks: 2 },
+  sport_wish: { label: 'Забота о себе', icon: '💚', fx: { health: 2 }, weeks: 2 },
+  work_wish: { label: 'Успешная подработка', icon: '💼', fx: { mood: 2 }, weeks: 2 }
+};
+
+/* ---------- Стремления: очки и перки ---------- */
+// Очки стремления копятся за исполненные желания, вызовы, цели и повышения.
+// Перки покупаются один раз и действуют всю игру.
+const ASPIRATION_PERKS = [
+  { id: 'salary', icon: '💼', title: 'Финансовый нюх', desc: '+8% к зарплате каждую выплату', cost: 6 },
+  { id: 'calm', icon: '🧘', title: 'Самоконтроль', desc: '−2 стресса в конце каждой недели', cost: 5 },
+  { id: 'healthy', icon: '🍏', title: 'Крепкое здоровье', desc: 'Шанс заболеть снижен на 30%', cost: 5 }
+];
+
+/* ---------- Карьера ---------- */
+const CAREER_LEVELS = ['Стажёр', 'Специалист', 'Ведущий специалист', 'Главный специалист', 'Руководитель'];
+
+/* ---------- Случайные сценки среди недели ---------- */
+// Появляются в фазе выбора действий. Игрок решает сразу, эффект — мгновенный.
+const INTERRUPTS = [
+  { id: 'impulse_sale', icon: '🏷️', title: 'Большая распродажа', desc: 'Магазин рядом объявил скидки. Рядом с «скидкой» — вещь, которая вам не нужна.',
+    options: [
+      { label: 'Купить со скидкой (−120 BYN)', cash: -120, mood: 4, moodlet: { icon: '🛍️', label: 'Выгодная покупка', mood: 2, weeks: 1 }, log: '🏷️ Куплено на распродаже: −120 BYN' },
+      { label: 'Пройти мимо', mood: -1, moodlet: { icon: '🧘', label: 'Устоял перед соблазном', mood: 2, weeks: 1 }, log: '🏷️ Прошли мимо распродажи' }
+    ] },
+  { id: 'friend_lunch', icon: '🍜', title: 'Друг зовёт на обед', desc: 'Старый друг предлагает встретиться в кафе. В кармане — деньги на обязательные расходы.',
+    options: [
+      { label: 'Пойти на обед (−60 BYN)', cash: -60, mood: 6, moodlet: { icon: '👫', label: 'Встреча с другом', wellbeing: 2, weeks: 2 }, log: '🍜 Обед с другом: −60 BYN' },
+      { label: 'Отказаться', mood: -3, stress: 2, moodlet: { icon: '📵', label: 'Пропустил встречу', mood: -2, weeks: 1 }, log: '🍜 Отказались от встречи с другом' }
+    ] },
+  { id: 'broken_thing', icon: '🔧', title: 'Сломалось в доме', desc: 'Течёт кран. Можно вызвать мастера или починить самому.',
+    options: [
+      { label: 'Вызвать мастера (−80 BYN)', cash: -80, moodlet: { icon: '🔧', label: 'Всё починено', stress: -2, weeks: 1 }, log: '🔧 Вызван мастер: −80 BYN' },
+      { label: 'Починить самому', stress: 3, health: -2, moodlet: { icon: '💪', label: 'Сделал своими руками', mood: 2, weeks: 1 }, log: '🔧 Починили кран сами' }
+    ] },
+  { id: 'free_concert', icon: '🎶', title: 'Бесплатный концерт', desc: 'Во дворе играет музыка. Можно сходить или поработать над делами.',
+    options: [
+      { label: 'Пойти на концерт', mood: 5, stress: -2, moodlet: { icon: '🎶', label: 'Живая музыка', mood: 2, weeks: 1 }, log: '🎶 Сходили на бесплатный концерт' },
+      { label: 'Заняться делами', cash: 30, stress: 2, log: '🎶 Провели вечер за делами: +30 BYN' }
+    ] },
+  { id: 'good_day', icon: '☀️', title: 'Хороший день', desc: 'Вы проснулись в отличном настроении. Как провести свободный час?',
+    options: [
+      { label: 'Прогуляться', mood: 3, stress: -3, moodlet: { icon: '🌳', label: 'Удачная прогулка', stress: -1, weeks: 1 }, log: '☀️ Прогулка в хороший день' },
+      { label: 'Сделать заначку', cash: 40, mood: -1, log: '☀️ Отложили сэкономленное: +40 BYN' }
+    ] },
+  { id: 'family_call', icon: '📞', title: 'Звонок родным', desc: 'Родители зовут на выходные. Дорога и угощения обойдутся в 50 BYN.',
+    options: [
+      { label: 'Поехать к родным (−50 BYN)', cash: -50, mood: 5, wellbeing: 3, moodlet: { icon: '🏡', label: 'Дома у родных', wellbeing: 2, weeks: 2 }, log: '📞 Поездка к родным: −50 BYN' },
+      { label: 'Остаться дома', mood: -2, moodlet: { icon: '📞', label: 'Скучал по родным', mood: -2, weeks: 1 }, log: '📞 Остались дома вместо поездки к родным' }
+    ] },
+  { id: 'checkup', icon: '🩺', title: 'Диспансеризация', desc: 'В поликлинике бесплатный осмотр. Можно сходить или провести время иначе.',
+    options: [
+      { label: 'Пройти осмотр', health: 4, stress: 2, moodlet: { icon: '🩺', label: 'Прошёл диспансеризацию', health: 1, weeks: 2 }, log: '🩺 Прошли диспансеризацию' },
+      { label: 'Пропустить', mood: 2, stress: -1, log: '🩺 Пропустили диспансеризацию' }
+    ] }
+];
+
+/* ---------- Дом: уют от вещей в инвентаре ---------- */
+const HOME_ITEMS_ROOMS = {
+  'phone': { room: 'Гаджеты', icon: '📱', comfort: 1 },
+  'laptop': { room: 'Гаджеты', icon: '💻', comfort: 2 },
+  'fridge': { room: 'Кухня', icon: '🧊', comfort: 2 },
+  'sofa': { room: 'Гостиная', icon: '🛋️', comfort: 2 },
+  'tv': { room: 'Гостиная', icon: '📺', comfort: 2 },
+  'bike': { room: 'Прихожая', icon: '🚲', comfort: 1 },
+  'washing_machine': { room: 'Ванная', icon: '🧺', comfort: 2 },
+  'kettle': { room: 'Кухня', icon: '☕', comfort: 1 },
+  'desk': { room: 'Кабинет', icon: '🪑', comfort: 1 },
+  'vacuum': { room: 'Хозяйство', icon: '🧹', comfort: 1 },
+  'microwave': { room: 'Кухня', icon: '🍲', comfort: 1 },
+  'wardrobe': { room: 'Спальня', icon: '🚪', comfort: 1 }
+};

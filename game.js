@@ -114,7 +114,8 @@ function resolveWishes() {
     const before = { mood: game.mood, stress: game.stress || 0, health: game.health, wellbeing: game.wellbeing ?? 60 };
     try {
       if (w.done) {
-        if (typeof def.reward === 'function') def.reward(game);
+        if (!w.claimed && typeof def.reward === 'function') def.reward(game);
+        w.claimed = true;
         best++;
       } else {
         if (typeof def.fear === 'function') def.fear(game);
@@ -128,6 +129,171 @@ function resolveWishes() {
     cash += (game.cash || 0) - 0;
   }
   game.wishResult = { done: best, total: game.wishes.length, life, stress, health, mood };
+}
+
+/* ==========================================================================
+   v8: ДИНАМИКА — мудлеты, желания-пузыри, стремления, карьера, сценки
+   ========================================================================== */
+function ensureDynamics() {
+  if (!game) return;
+  if (!Array.isArray(game.moodlets)) game.moodlets = [];
+  if (!game.aspiration || typeof game.aspiration !== 'object') game.aspiration = { points: 0, perks: [] };
+  if (!Array.isArray(game.aspiration.perks)) game.aspiration.perks = [];
+  if (typeof game.aspiration.points !== 'number') game.aspiration.points = 0;
+  if (!game.career || typeof game.career !== 'object') game.career = { perf: 0, level: 0 };
+  if (typeof game.career.perf !== 'number') game.career.perf = 0;
+  if (typeof game.career.level !== 'number') game.career.level = 0;
+  if (typeof game._autoRoutine !== 'boolean') game._autoRoutine = false;
+  if (game._weekInterrupt === undefined) game._weekInterrupt = null;
+  if (!Array.isArray(game._newMoodletsThisWeek)) game._newMoodletsThisWeek = [];
+}
+function applyStatFx(fx) {
+  if (!game || !fx) return;
+  if (fx.mood) game.mood = clamp(game.mood + fx.mood, 0, 100);
+  if (fx.stress) game.stress = clamp((game.stress || 0) + fx.stress, 0, 100);
+  if (fx.health) game.health = clamp(game.health + fx.health, 0, 100);
+  if (fx.wellbeing) game.wellbeing = clamp((game.wellbeing ?? 60) + fx.wellbeing, 0, 100);
+}
+function addMoodlet(id, label, icon, fx, weeks) {
+  if (!game || !label) return;
+  ensureDynamics();
+  fx = fx || {};
+  game.moodlets = game.moodlets.filter(m => m.id !== id);
+  const m = { id, label, icon: icon || '✨', fx: { ...fx }, weeksLeft: Math.max(1, weeks || 1), appliedWeek: game.week };
+  game.moodlets.push(m);
+  applyStatFx(fx);
+  game._newMoodletsThisWeek.push({ id, label, icon: m.icon, fx: { ...fx }, weeks: m.weeksLeft });
+  if (game.moodlets.length > 8) game.moodlets = game.moodlets.slice(-8);
+}
+function tickMoodlets() {
+  if (!game || !Array.isArray(game.moodlets)) return;
+  game.moodlets.forEach(m => { m.weeksLeft = (m.weeksLeft || 1) - 1; });
+  game.moodlets = game.moodlets.filter(m => m.weeksLeft > 0);
+}
+function awardAspiration(n, reason) {
+  if (!game || !n) return;
+  ensureDynamics();
+  game.aspiration.points = Math.max(0, (game.aspiration.points || 0) + n);
+  if (n > 0) log(`✨ Стремление +${n}${reason ? ' (' + reason + ')' : ''}`, 'win');
+}
+function hasAspirationPerk(id) {
+  return !!(game && game.aspiration && Array.isArray(game.aspiration.perks) && game.aspiration.perks.includes(id));
+}
+function buyAspirationPerk(id) {
+  if (!game || game.phase === 'over') return;
+  ensureDynamics();
+  const perk = (typeof ASPIRATION_PERKS !== 'undefined' ? ASPIRATION_PERKS : []).find(p => p.id === id);
+  if (!perk) return;
+  if (hasAspirationPerk(id)) return;
+  if ((game.aspiration.points || 0) < perk.cost) {
+    showToast(`Нужно ${perk.cost} очков стремления (есть ${game.aspiration.points || 0})`, 'warn', true);
+    return;
+  }
+  game.aspiration.points -= perk.cost;
+  game.aspiration.perks.push(id);
+  log(`✨ Перк «${perk.title}» открыт: ${perk.desc}`, 'win');
+  showToast(`✨ Перк «${perk.title}» открыт!`, 'win', true);
+  addMoodlet('perk_' + id, 'Новый перк: ' + perk.title, perk.icon, { mood: 3 }, 2);
+  saveGame(); render();
+}
+function toggleAutoRoutine() {
+  if (!game) return;
+  ensureDynamics();
+  game._autoRoutine = !game._autoRoutine;
+  log(game._autoRoutine ? '🤖 Автономия рутины включена: обязательные действия выбираются сами' : '🤖 Автономия рутины выключена');
+  showToast(game._autoRoutine ? '🤖 Рутина автоматизирована' : '🤖 Рутина снова вручную', 'info', false);
+  if (game.phase === 'select') {
+    if (game._autoRoutine) {
+      const avail = getAvailableActions().map(a => a.id);
+      const ess = getEssentialActions().filter(id => avail.includes(id));
+      game.selectedActions = game.selectedActions.filter(id => !ess.includes(id) && !FOOD_TIERS.includes(id));
+      for (const id of ess) if (game.selectedActions.length < game.maxPicks) game.selectedActions.push(id);
+    }
+  }
+  saveGame(); render();
+}
+function getCareerTitle() {
+  const lvl = (game && game.career && game.career.level) || 0;
+  const arr = (typeof CAREER_LEVELS !== 'undefined' ? CAREER_LEVELS : ['Специалист']);
+  return arr[Math.min(lvl, arr.length - 1)];
+}
+function addCareerPerf(n) {
+  if (!game || !n) return;
+  ensureDynamics();
+  game.career.perf = clamp((game.career.perf || 0) + n, 0, 100);
+  if (game.career.perf >= 100) {
+    game.career.level++;
+    game.career.perf = 0;
+    const raise = Math.max(1, Math.round(game.salaryMonth * 0.08));
+    game.salaryMonth += raise;
+    game.salaryWeek = game.salaryMonth / 4.33;
+    log(`📈 Повышение! Должность: ${getCareerTitle()}. Зарплата +${raise} BYN/мес (${game.salaryMonth})`, 'win');
+    showToast(`📈 Повышение! Зарплата +${raise} BYN`, 'win', true);
+    addMoodlet('promo_' + game.career.level, 'Повышение по службе', '📈', { mood: 6, wellbeing: 4 }, 3);
+    awardAspiration(2, 'повышение');
+  }
+}
+function pickInterrupt() {
+  if (!game || typeof INTERRUPTS === 'undefined' || !INTERRUPTS.length) return;
+  const diff = getDifficulty();
+  const chance = 0.55 * (diff.eventChance || 1);
+  if (Math.random() >= chance) { game._weekInterrupt = null; return; }
+  let pool = INTERRUPTS.slice();
+  if (game._lastInterruptId && pool.length > 1) pool = pool.filter(x => x.id !== game._lastInterruptId);
+  const t = pool[Math.floor(Math.random() * pool.length)];
+  game._lastInterruptId = t.id;
+  game._weekInterrupt = { id: t.id, resolved: false };
+}
+function getInterruptTemplate() {
+  if (!game || !game._weekInterrupt) return null;
+  return (typeof INTERRUPTS !== 'undefined' ? INTERRUPTS : []).find(x => x.id === game._weekInterrupt.id) || null;
+}
+function resolveInterrupt(idx) {
+  const tpl = getInterruptTemplate();
+  if (!tpl || !game._weekInterrupt || game._weekInterrupt.resolved !== false) return;
+  const opt = tpl.options[idx];
+  if (!opt) return;
+  if (opt.cash) game.cash += opt.cash;
+  applyStatFx({ mood: opt.mood, stress: opt.stress, health: opt.health, wellbeing: opt.wellbeing });
+  if (opt.kidsHappiness) game.family.kidsHappiness = clamp(game.family.kidsHappiness + opt.kidsHappiness, 0, 100);
+  if (opt.moodlet) {
+    const m = opt.moodlet;
+    addMoodlet((m.id || (tpl.id + '_' + idx)), m.label, m.icon, m, m.weeks);
+  }
+  game._weekInterrupt.resolved = idx;
+  game._weekInterrupt.result = opt.label;
+  log(opt.log || `${tpl.icon} ${tpl.title}: ${opt.label}`, opt.cash < 0 ? 'expense' : 'event');
+  showToast(`${tpl.icon} ${tpl.title}: ${opt.label}`, 'info', false);
+  saveGame(); render();
+}
+function newWishFor(usedIds) {
+  const pool = (typeof WISHES !== 'undefined' ? WISHES : []).filter(w => !usedIds.includes(w.id));
+  if (!pool.length) return null;
+  const w = pool[Math.floor(Math.random() * pool.length)];
+  return { id: w.id, done: false };
+}
+function checkWishesLive() {
+  if (!game || !Array.isArray(game.wishes)) return;
+  const snapshot = game.wishes.slice();
+  for (const w of snapshot) {
+    const def = getWishDef(w.id);
+    if (!def || w.done) continue;
+    let ok = false;
+    try { ok = def.check(game); } catch (e) {}
+    if (!ok) continue;
+    w.done = true; w.claimed = true;
+    try { if (typeof def.reward === 'function') def.reward(game); } catch (e) {}
+    const m = (typeof WISH_MOODLETS !== 'undefined' && WISH_MOODLETS[w.id]) || null;
+    if (m) addMoodlet('wish_' + w.id, m.label, m.icon, m.fx, m.weeks);
+    awardAspiration(2, 'желание');
+    log(`✨ Желание исполнено: ${def.icon} ${def.title} (${def.rewardText})`, 'win');
+    showToast(`✨ Желание исполнено: ${def.icon} ${def.title}`, 'win', true);
+    const i = game.wishes.indexOf(w);
+    if (i >= 0) {
+      const next = newWishFor(game.wishes.map(x => x.id));
+      if (next) game.wishes[i] = next;
+    }
+  }
 }
 function adjustSavingsByPercent(amt, sign) {
   // sign: 'add' | 'sub'
@@ -281,6 +447,7 @@ function buyItem(id) {
   const item = { id: shop.id, name: `${shop.icon} ${shop.name}`, value: Math.round(shop.price * 0.5), buyPrice: shop.price, age: 0, broken: false };
   game.inventory.push(item);
   game.wellbeing = clamp((game.wellbeing ?? 60) + 4, 0, 100);
+  addMoodlet('home_' + shop.id, 'Новая вещь: ' + shop.name, shop.icon || '🛋️', { wellbeing: 2, mood: 1 }, 3);
   log(`🛒 Куплено: ${item.name} −${shop.price} BYN`, 'expense');
   showToast(`🛒 Куплено: ${shop.name}`, 'expense', false);
   if (typeof render === 'function') render();
@@ -326,20 +493,29 @@ function getGoalCost(goal) {
   if (goal.mode === 'down') return goal.cost * (game.mortgage?.downPct ?? goal.downPct ?? 0.2);
   return goal.cost || 0;
 }
+/* Единая формула месячных трат семьи для прогнозов (совпадает с prepareWeek) */
+function getHouseholdMonthlyPlan() {
+  const spouse = game.family.spouse ? 1 : 0;
+  const kids = totalKids();
+  return {
+    food: game.baseWeekly.food * 4.33 * (1 + 0.3 * spouse + 0.5 * kids),
+    transport: game.baseWeekly.transport * 4.33 * (1 + 0.2 * spouse + 0.4 * kids),
+    entertainment: game.baseWeekly.entertainment * 4.33 * (1 + 0.5 * spouse + 0.5 * kids)
+  };
+}
 function getEmergencyTarget() {
   const cl = getClothingMonthlyCosts();
   const m = game.baseMonthly;
-  const foodMonth = game.baseWeekly.food * 4.33 * (1 + 0.5 * totalKids() + (game.family.spouse ? 0.3 : 0));
-  const trMonth = game.baseWeekly.transport * 4.33 * (1 + 0.2 * (game.family.spouse ? 1 : 0));
-  return Math.round((m.utilities + m.pharmacy + m.connect + m.gym + m.fuel + (game.rentMonth || 0) + cl.adult + cl.kids + cl.chem + foodMonth + trMonth) * 3);
+  const plan = getHouseholdMonthlyPlan();
+  return Math.round((m.utilities + m.pharmacy + m.connect + m.gym + m.fuel + (game.rentMonth || 0) + cl.adult + cl.kids + cl.chem + plan.food + plan.transport) * 3);
 }
 
 /* Обязательные расходы на одежду и бытовую химию (месяц, BYN) */
 function getClothingMonthlyCosts() {
   const inf = (game && game._clothesInfl) || 1;
-  const adultBase = 120 + (game.family.spouse ? 80 : 0);
-  const kidsBase = 70 * game.family.kids.young + 110 * game.family.kids.mid + 130 * game.family.kids.adult;
-  return { adult: Math.round(adultBase * inf), kids: Math.round(kidsBase * inf), chem: Math.round(45 * inf) };
+  const adultBase = 80 + (game.family.spouse ? 60 : 0);
+  const kidsBase = 50 * game.family.kids.young + 70 * game.family.kids.mid + 90 * game.family.kids.adult;
+  return { adult: Math.round(adultBase * inf), kids: Math.round(kidsBase * inf), chem: Math.round(40 * inf) };
 }
 function getTotalGoalCost() {
   if (!game || !game.goals) return 0;
@@ -351,7 +527,8 @@ function getGoalForecast() {
   const inc = (game.salaryMonth + game.spouseIncome) / 4.33;
   const m = game.baseMonthly;
   const cl = getClothingMonthlyCosts();
-  const exp = (m.utilities + m.pharmacy + m.connect + m.gym + m.fuel + (game.rentMonth || 0) + cl.adult + cl.kids + cl.chem + game.baseWeekly.food * 4.33 * 1.3 + game.baseWeekly.transport * 4.33 * 1.2 + game.baseWeekly.entertainment * 4.33) / 4.33;
+  const plan = getHouseholdMonthlyPlan();
+  const exp = (m.utilities + m.pharmacy + m.connect + m.gym + m.fuel + (game.rentMonth || 0) + cl.adult + cl.kids + cl.chem + plan.food + plan.transport + plan.entertainment) / 4.33;
   const perWeek = Math.max(0, inc - exp);
   if (cur >= target) return { perWeek: 0, weeksLeft: 0, etaText: 'Цель достигнута' };
   if (perWeek <= 0) return { perWeek: 0, weeksLeft: null, etaText: 'Накопления не растут' };
@@ -394,14 +571,20 @@ function checkWeeklyChallenge() {
   const ch = getChallenge();
   if (!ch || game.currentChallengeCompleted) return;
   let ok = false;
-  try { ok = ch.check(); } catch (e) {}
+  try { ok = ch.check(game); } catch (e) {}
   if (ok) {
     game.currentChallengeCompleted = true;
     game._challengesCompleted = (game._challengesCompleted || 0) + 1;
-    if (ch.reward && ch.reward.type === 'cash') game.cash += ch.reward.v;
-    if (ch.reward && ch.reward.type === 'mood') game.mood = clamp(game.mood + ch.reward.v, 0, 100);
+    let rewardNote = '';
+    try {
+      if (typeof ch.reward === 'function') { ch.reward(game); rewardNote = ch.rewardText || ''; }
+      else if (ch.reward && ch.reward.type === 'cash') { game.cash += ch.reward.v; rewardNote = '+' + ch.reward.v + ' BYN'; }
+      else if (ch.reward && ch.reward.type === 'mood') { game.mood = clamp(game.mood + ch.reward.v, 0, 100); rewardNote = '+' + ch.reward.v + ' настроение'; }
+    } catch (e) {}
+    awardAspiration(3, 'вызов');
+    addMoodlet('challenge_' + ch.id, 'Вызов выполнен: ' + ch.title, ch.icon || '🎯', { mood: 3 }, 2);
     log(`🎯 Вызов «${ch.title}» выполнен`, 'win');
-    showToast(`🎯 Вызов выполнен: +${ch.reward ? ch.reward.v : 0}`, 'income', false);
+    showToast(`🎯 Вызов выполнен${rewardNote ? ': ' + rewardNote : ''}`, 'income', false);
   }
 }
 function getWeekGoals() {
@@ -424,6 +607,8 @@ function checkGoalMilestones() {
     if (cost > 0 && getSavingsNet() >= cost && !(game.goalsCompleted || []).includes(g.key)) {
       game.goalsCompleted = game.goalsCompleted || [];
       game.goalsCompleted.push(g.key);
+      awardAspiration(5, 'цель');
+      addMoodlet('goal_' + g.key, 'Цель достигнута: ' + g.name, g.emoji || '🏆', { mood: 5, wellbeing: 3 }, 3);
       log(`🎉 Цель «${g.name}» достигнута!`, 'win');
       showToast(`🎉 Цель «${g.name}» достигнута!`, 'income', true);
     }
@@ -463,15 +648,16 @@ function startGame() {
   const kidsTotal = cfg.kidsYoung + cfg.kidsMid + cfg.kidsAdult;
   const childMonth = 80 * cfg.kidsYoung + 130 * cfg.kidsMid + 180 * cfg.kidsAdult;
   const petVet = 25 * cfg.catsStart + 40 * cfg.dogsStart;
-  const insCost = (cfg.insHealth ? 45 : 0) + (cfg.insProperty ? 30 : 0);
+  const insCost = (cfg.insHealth ? 40 : 0) + (cfg.insProperty ? 25 : 0);
   const utilAvg = cfg.utilitiesMonth * (cfg.hasSpouse ? 1.2 : 1);
-  const clothesAdultMonth = 120 + (cfg.hasSpouse ? 80 : 0);
-  const clothesKidsMonth = 70 * cfg.kidsYoung + 110 * cfg.kidsMid + 130 * cfg.kidsAdult;
-  const chemMonth = 45;
+  const clothesAdultMonth = 80 + (cfg.hasSpouse ? 60 : 0);
+  const clothesKidsMonth = 50 * cfg.kidsYoung + 70 * cfg.kidsMid + 90 * cfg.kidsAdult;
+  const chemMonth = 40;
   const monthlyMandatory = (cfg.housingType === 'rent' ? cfg.rent : 0) + utilAvg + cfg.pharmacyMonth + cfg.connectMonth + cfg.gymMonth + cfg.fuelMonth + childMonth + petVet + insCost + clothesAdultMonth + clothesKidsMonth + chemMonth;
-  const foodMonth = (cfg.foodWeek * 4.33) * (1 + 0.5 * cfg.kidsYoung + 0.7 * cfg.kidsMid + 0.9 * cfg.kidsAdult) * (cfg.hasSpouse ? 1.3 : 1);
-  const transportMonth = cfg.transportWeek * 4.33 * (1 + 0.2 * cfg.hasSpouse);
-  const entMonth = cfg.entertainmentWeek * 4.33 * (cfg.hasSpouse ? 1.5 : 1);
+  const spouse = cfg.hasSpouse ? 1 : 0;
+  const foodMonth = cfg.foodWeek * 4.33 * (1 + 0.3 * spouse + 0.5 * kidsTotal);
+  const transportMonth = cfg.transportWeek * 4.33 * (1 + 0.2 * spouse + 0.4 * kidsTotal);
+  const entMonth = cfg.entertainmentWeek * 4.33 * (1 + 0.5 * spouse + 0.5 * kidsTotal);
   const emergencyCost = Math.round((monthlyMandatory + foodMonth + transportMonth + entMonth) * 3);
 
   const availableGoals = GOALS.map(g => ({ ...g }));
@@ -489,7 +675,7 @@ function startGame() {
     rentMonth: cfg.housingType === 'rent' ? cfg.rent : 0,
     family: { spouse: cfg.hasSpouse, kids: { young: cfg.kidsYoung, mid: cfg.kidsMid, adult: cfg.kidsAdult }, kidsHappiness: 70 },
     pets: { cat: cfg.catsStart, dog: cfg.dogsStart, kindergarten: 0, cattle: 0, sheep: 0, poultry: 0 },
-    baseMonthly: { utilities: cfg.utilitiesMonth, pharmacy: cfg.pharmacyMonth, connect: cfg.connectMonth, gym: cfg.gymMonth, fuel: cfg.fuelMonth },
+    baseMonthly: { utilities: utilAvg, pharmacy: cfg.pharmacyMonth, connect: cfg.connectMonth, gym: cfg.gymMonth, fuel: cfg.fuelMonth },
     baseWeekly: { food: cfg.foodWeek, transport: cfg.transportWeek, entertainment: cfg.entertainmentWeek },
     insurance: { health: cfg.insHealth, property: cfg.insProperty },
     inflationMonth: cfg.inflationYear / 100 / 12,
@@ -497,7 +683,7 @@ function startGame() {
       active: false, principal: 0, remaining: 0, termMonths: 240, type: null, monthsPaid: 0 },
     cash: cfg.startCash, depositRev: 0, depositNonRev: 0, microDebt: 0, creditDebt: 0, familyDebt: 0, bankDebt: 0, usdCash: 0, usdRate: cfg.usdRate,
     depositRateRev: DEPOSIT_RATE_REV_MONTH, depositRateNonRev: DEPOSIT_RATE_NONREV_MONTH,
-    mood: 70, health: 80, stress: 30, hunger: 70, wellbeing: 60, _clothesInfl: 1, maxPicks: kidsTotal >= 3 ? 4 : 5,
+    mood: 70, health: 80, stress: 30, hunger: 70, wellbeing: 60, _clothesInfl: 1, maxPicks: 10,
     phase: 'select', weekExpenses: null, selectedActions: [],
     weekSummary: null, won: false, bankrupt: false, restructured: false,
     capitalHistory: [], goalReached: false, goalsCompleted: [],
@@ -523,7 +709,9 @@ function startGame() {
     trait: selectedTrait || null,
     selectedNeedsFilter: null,
     skills: { fin: { xp: 0, lvl: 0 }, healthS: { xp: 0, lvl: 0 }, emo: { xp: 0, lvl: 0 } },
-    relations: {}, wishes: [], wishResult: null
+    relations: {}, wishes: [], wishResult: null,
+    moodlets: [], aspiration: { points: 0, perks: [] }, career: { perf: 0, level: 0 },
+    _autoRoutine: false, _weekInterrupt: null, _newMoodletsThisWeek: [], _lastInterruptId: null
   };
   game.totalGoalCost = getTotalGoalCost();
   initRelations();
@@ -531,14 +719,13 @@ function startGame() {
   if (game.trait) { const tr = TRAITS.find(t => t.id === game.trait); if (tr) log('🎭 Черта: ' + tr.name + ' — ' + tr.desc); }
 
   logEntries = [];
-  log(`🎯 Цели: ${game.goals.map(g => g.emoji + ' ' + g.name + ' (' + getGoalCost(g) + ')').join(', ')} — всего ${game.totalGoalCost} руб.`);
-  log(`💰 Зарплата ${salaryMonth} руб./мес. Старт: ${MONTH_NAMES[game.startMonth - 1]}.`);
-  if (cfg.housingType === 'rent') log(`🏠 Аренда: ${cfg.rent} руб./мес.`);
-  log(`💡 Деньги в кошельке НЕ идут в зачёт цели.`);
-  log(`💵 Кошелёк: ${cfg.startCash} руб.`);
+  log(`🎯 Цели: ${game.goals.map(g => g.emoji + ' ' + g.name + ' (' + getGoalCost(g) + ')').join(', ')} — всего ${game.totalGoalCost} BYN`);
+  log(`💰 Зарплата ${salaryMonth} BYN/мес. Старт: ${MONTH_NAMES[game.startMonth - 1]}.`);
+  if (cfg.housingType === 'rent') log(`🏠 Аренда: ${cfg.rent} BYN/мес.`);
+  log(`💵 Кошелёк: ${cfg.startCash} BYN`);
 
   const petStartCost = cfg.catsStart * 100 + cfg.dogsStart * 200;
-  if (petStartCost > 0 && game.cash >= petStartCost) { game.cash -= petStartCost; log(`🐾 Питомцы: −${petStartCost} руб.`); }
+  if (petStartCost > 0 && game.cash >= petStartCost) { game.cash -= petStartCost; log(`🐾 Питомцы: −${petStartCost} BYN`); }
 
   document.getElementById('setup-screen').classList.remove('active');
   document.getElementById('game-screen').classList.add('active');
@@ -582,9 +769,9 @@ function maybeTriggerMiscPayments() {
   // 💡 Приятное: акция на продукт недели
   if (r() < 0.35) {
     const accDeals = [
-      ['🍗 Куриные бёдра по акции', 180, 30],
-      ['🧴 Стиральный порошок «2 = 3»', 140, 22],
-      ['☕ Кофе по акции 2+1', 90, 12]
+      ['🍗 Куриные бёдра по акции', 50, 30],
+      ['🧴 Стиральный порошок «2 = 3»', 40, 22],
+      ['☕ Кофе по акции 2+1', 30, 12]
     ];
     const acc = accDeals[Math.floor(r() * accDeals.length)];
     const accTotal = acc[1];
@@ -741,7 +928,11 @@ function choosePrice(optionIdx) {
   if (typeof render === 'function') render();
 }
 
-function getSalaryPortion() { return (game.salaryMonth + game.spouseIncome) / 2; }
+function getSalaryPortion() {
+  let s = (game.salaryMonth + game.spouseIncome) / 2;
+  if (hasAspirationPerk('salary')) s *= 1.08;
+  return s;
+}
 function getCurrentMonth() { const mIndex = Math.floor((game.week - 1) / 4); return ((game.startMonth - 1 + mIndex) % 12) + 1; }
 function isHeatingSeason(month) { return HEATING_MONTHS.includes(month); }
 
@@ -768,8 +959,8 @@ function getMonthlyBills() {
     if (kids > 0) bills.push({ label: '👶 Дети', amount: Math.round(80 * game.family.kids.young + 130 * game.family.kids.mid + 180 * game.family.kids.adult) });
   const pets = totalPets();
     if (pets > 0) bills.push({ label: '🐾 Питомцы', amount: 25 * game.pets.cat + 40 * game.pets.dog });
-    if (game.insurance.health) bills.push({ label: '💊 Страховка здоровья', amount: 45 });
-    if (game.insurance.property) bills.push({ label: '🏠 Страховка имущества', amount: 30 });
+    if (game.insurance.health) bills.push({ label: '💊 Страховка здоровья', amount: 40 });
+    if (game.insurance.property) bills.push({ label: '🏠 Страховка имущества', amount: 25 });
     const cl = getClothingMonthlyCosts();
     if (cl.adult > 0) bills.push({ label: '👕 Одежда (взрослая)', amount: cl.adult });
     if (cl.kids > 0) bills.push({ label: '🧒 Детская одежда', amount: cl.kids });
@@ -826,6 +1017,10 @@ function prepareWeek() {
   buildWeekGoals();
   pickWishes();
   game._weekStartWishes = (game.wishes || []).map(w => ({ id: w.id, done: false }));
+  ensureDynamics();
+  tickMoodlets();
+  game._newMoodletsThisWeek = [];
+  pickInterrupt();
 
   const kids = totalKids(), spouse = game.family.spouse ? 1 : 0, pets = totalPets();
   const farmAnimals = (game.pets.cattle || 0) + (game.pets.sheep || 0) + (game.pets.poultry || 0) + (game.pets.kindergarten || 0);
@@ -839,11 +1034,15 @@ function prepareWeek() {
     cinema: rand(entBase * 0.3), hobby: rand(entBase * 0.3), walk: 0, pharmacyW: 15,
     clothesNew: 180, animalFood: animalFood };
   game.selectedActions = [];
+  buildWeeklyActionIds();
+  const availIds = getAvailableActions().map(a => a.id);
+  const ess = getEssentialActions().filter(id => availIds.includes(id));
+  for (const id of ess) if (game.selectedActions.length < game.maxPicks) game.selectedActions.push(id);
   game.phase = 'select';
   render();
 }
 
-function getAvailableActions() {
+function getAvailableActionsRaw() {
   const base = ACTIONS_POOL.filter(a => !a.requires || a.requires());
   const extra = [];
   if ((game.pets.cat || 0) >= 2 && !game.bredThisWeek) {
@@ -853,19 +1052,57 @@ function getAvailableActions() {
     extra.push({ id: 'side_offer', icon: '🛠️', name: 'Подработка: ' + game._sideOffer.title, desc: game._sideOffer.desc, type: 'income', group: 'Доход' });
   }
   if (game._weekImpulse) {
-    extra.push({ id: 'impulse', icon: '🛍️', name: 'Импульсивная покупка', desc: game._weekImpulse.title + ' (−' + game._weekImpulse.amount + ' ₽)', type: 'leisure', group: 'Досуг и здоровье' });
+    extra.push({ id: 'impulse', icon: '🛍️', name: 'Импульсивная покупка', desc: game._weekImpulse.title + ' (−' + game._weekImpulse.amount + ' BYN)', type: 'leisure', group: 'Досуг и здоровье' });
   }
   return base.concat(extra);
+}
+const WEEKLY_ACTION_LIMIT = 20;
+const NEW_ACTION_IDS = ['home_workout', 'meditate', 'read_book', 'home_cinema', 'call_friends', 'coffee_break', 'massage', 'friends_dinner', 'delivery_food', 'museum'];
+function seededShuffleIds(list, seed) {
+  let s = seed || 1;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function buildWeeklyActionIds() {
+  const all = getAvailableActionsRaw();
+  const avail = all.map(a => a.id);
+  const chosen = [];
+  const add = (id) => { if (id && avail.includes(id) && !chosen.includes(id)) chosen.push(id); };
+  NEW_ACTION_IDS.forEach(add);
+  ['food', 'food_plus', 'food_premium', 'transport', 'kids_act'].forEach(add);
+  all.filter(a => !ACTIONS_POOL.some(p => p.id === a.id)).forEach(a => add(a.id));
+  ['family_out', 'spouse_date', 'pet_time', 'rest', 'walk'].forEach(add);
+  const rest = seededShuffleIds(avail.filter(id => !chosen.includes(id)), (game.week || 1) * 7919 + 17);
+  for (const id of rest) {
+    if (chosen.length >= WEEKLY_ACTION_LIMIT) break;
+    chosen.push(id);
+  }
+  game._weekActionIds = chosen.slice(0, WEEKLY_ACTION_LIMIT);
+}
+function getAvailableActions() {
+  const all = getAvailableActionsRaw();
+  if (!game) return all;
+  if (!Array.isArray(game._weekActionIds) || !game._weekActionIds.length) buildWeeklyActionIds();
+  const set = new Set(game._weekActionIds || []);
+  const filtered = all.filter(a => set.has(a.id));
+  return filtered.length ? filtered : all;
 }
 function getActionPreview(action) {
   const w = game.weekExpenses;
   const base = {
-    overtime: `+${Math.round(game.salaryWeek * 0.5)} к ЗП`, side: `+${Math.round(game.salaryWeek * 0.3)} к ЗП`, rest: '0',
-    side_offer: `+${game._sideOffer ? game._sideOffer.pay : 0} к ЗП`,
-    pet_breed: 'котята через 4 нед.', impulse: `−${game._weekImpulse ? game._weekImpulse.amount : 0}`,
-    food: `−${w.food}`, food_plus: `−${w.foodPlus}`, food_premium: `−${w.foodPremium}`,
-    transport: `−${w.transport}`, cafe: `−${w.cafe}`, cinema: `−${w.cinema}`, hobby: `−${w.hobby}`,
-    walk: '0', clothes_new: '−180', pharmacyW: `−${w.pharmacyW}`, family_out: '−80', kids_act: '−50', pet_time: '0', spouse_date: '−60', friends_meet: '−50', sport: '−40'
+    overtime: `+${Math.round(game.salaryWeek * 0.5)} BYN к зарплате`, side: `+${Math.round(game.salaryWeek * 0.3)} BYN к зарплате`, rest: '0 BYN',
+    side_offer: `+${game._sideOffer ? game._sideOffer.pay : 0} BYN к зарплате`,
+    pet_breed: 'котята через 4 нед.', impulse: `−${game._weekImpulse ? game._weekImpulse.amount : 0} BYN`,
+    food: `−${w.food} BYN / нед`, food_plus: `−${w.foodPlus} BYN / нед`, food_premium: `−${w.foodPremium} BYN / нед`,
+    transport: `−${w.transport} BYN / нед`, cafe: `−${w.cafe} BYN / нед`, cinema: `−${w.cinema} BYN / нед`, hobby: `−${w.hobby} BYN / нед`,
+    walk: '0 BYN', clothes_new: '−180 BYN', pharmacyW: `−${w.pharmacyW} BYN / нед`, family_out: '−80 BYN', kids_act: '−50 BYN', pet_time: '0 BYN', spouse_date: '−60 BYN', friends_meet: '−50 BYN', sport: '−40 BYN',
+    home_workout: '0 BYN', meditate: '0 BYN', read_book: '0 BYN', home_cinema: '0 BYN', call_friends: '0 BYN',
+    coffee_break: '−35 BYN', massage: '−90 BYN', friends_dinner: '−70 BYN', delivery_food: '−55 BYN', museum: '−45 BYN'
   };
   return base[action.id] || '';
 }
@@ -873,28 +1110,38 @@ function getActionEffects(action) {
   const w = game.weekExpenses;
   const eff = [];
   switch (action.id) {
-    case 'overtime': eff.push(`+${Math.round(game.salaryWeek * 0.5)} ₽ к ЗП`, 'настр. −10', 'здор. −5', 'стресс +8'); break;
-    case 'side': eff.push(`+${Math.round(game.salaryWeek * 0.3)} ₽ к ЗП`, 'здор. −3', 'стресс +3'); break;
-    case 'side_offer': eff.push(`+${game._sideOffer ? game._sideOffer.pay : 0} ₽ к ЗП`, 'здор. −3', 'стресс +2'); break;
+    case 'overtime': eff.push(`+${Math.round(game.salaryWeek * 0.5)} BYN к ЗП`, 'настр. −10', 'здор. −5', 'стресс +8'); break;
+    case 'side': eff.push(`+${Math.round(game.salaryWeek * 0.3)} BYN к ЗП`, 'здор. −3', 'стресс +3'); break;
+    case 'side_offer': eff.push(`+${game._sideOffer ? game._sideOffer.pay : 0} BYN к ЗП`, 'здор. −3', 'стресс +2'); break;
     case 'pet_breed': eff.push('котята через 4 нед.'); break;
-    case 'impulse': eff.push(`−${game._weekImpulse ? game._weekImpulse.amount : 0} ₽`, 'настр. +6'); break;
+    case 'impulse': eff.push(`−${game._weekImpulse ? game._weekImpulse.amount : 0} BYN`, 'настр. +6'); break;
     case 'rest': eff.push('настр. +15', 'здор. +5', 'стресс −10', 'благоп. +3'); break;
-    case 'food': eff.push(`−${w.food} ₽`, 'сытость +35'); break;
-    case 'food_plus': eff.push(`−${w.foodPlus} ₽`, 'сытость +50', 'здор. +3', 'настр. +3'); break;
-    case 'food_premium': eff.push(`−${w.foodPremium} ₽`, 'сытость +60', 'здор. +6', 'настр. +8'); break;
-    case 'transport': eff.push(`−${w.transport} ₽`); break;
-    case 'cafe': eff.push(`−${w.cafe} ₽`, 'настр. +8', 'благоп. +2'); break;
-    case 'cinema': eff.push(`−${w.cinema} ₽`, 'настр. +10', 'благоп. +4'); break;
-    case 'hobby': eff.push(`−${w.hobby} ₽`, 'настр. +7', 'благоп. +2'); break;
+    case 'food': eff.push(`−${w.food} BYN`, 'сытость +35'); break;
+    case 'food_plus': eff.push(`−${w.foodPlus} BYN`, 'сытость +50', 'здор. +3', 'настр. +3'); break;
+    case 'food_premium': eff.push(`−${w.foodPremium} BYN`, 'сытость +60', 'здор. +6', 'настр. +8'); break;
+    case 'transport': eff.push(`−${w.transport} BYN`); break;
+    case 'cafe': eff.push(`−${w.cafe} BYN`, 'настр. +8', 'благоп. +2'); break;
+    case 'cinema': eff.push(`−${w.cinema} BYN`, 'настр. +10', 'благоп. +4'); break;
+    case 'hobby': eff.push(`−${w.hobby} BYN`, 'настр. +7', 'благоп. +2'); break;
     case 'walk': eff.push('бесплатно', 'настр. +4', game.family.spouse || totalKids() > 0 ? 'благоп. +5' : 'благоп. +3'); break;
-    case 'clothes_new': eff.push('−180 ₽', 'настр. +5', 'благоп. +8'); break;
-    case 'pharmacyW': eff.push(`−${w.pharmacyW} ₽`, 'здор. +5'); break;
-    case 'family_out': eff.push('−80 ₽', 'настр. +15', 'здор. +3', 'благоп. +6'); break;
-    case 'kids_act': eff.push('−50 ₽', 'настр. +8', 'счастье детей +10'); break;
+    case 'clothes_new': eff.push('−180 BYN', 'настр. +5', 'благоп. +8'); break;
+    case 'pharmacyW': eff.push(`−${w.pharmacyW} BYN`, 'здор. +5'); break;
+    case 'family_out': eff.push('−80 BYN', 'настр. +15', 'здор. +3', 'благоп. +6'); break;
+    case 'kids_act': eff.push('−50 BYN', 'настр. +8', 'счастье детей +10'); break;
     case 'pet_time': eff.push('бесплатно', 'настр. +5'); break;
-    case 'spouse_date': eff.push('−60 ₽', 'настр. +12', 'благоп. +5'); break;
+    case 'spouse_date': eff.push('−60 BYN', 'настр. +12', 'благоп. +5'); break;
     case 'friends_meet': game.cash -= 50; game.mood += Math.round(8 * getTraitMod('leisureMood')); game.wellbeing = clamp((game.wellbeing ?? 60) + 4, 0, 100); adjustRelation('friends', 9); break;
-    case 'sport': game.cash -= 40; game.health += Math.round(6 * getTraitMod('healthBonus')); game.stress = clamp((game.stress || 0) - 5, 0, 100); addSkillXp('healthS', 20); break;    case 'impulse_buy': eff.push('−120 ₽', 'настр. +12', 'не в копилку'); break;
+    case 'sport': game.cash -= 40; game.health += Math.round(6 * getTraitMod('healthBonus')); game.stress = clamp((game.stress || 0) - 5, 0, 100); addSkillXp('healthS', 20); break;    case 'impulse_buy': eff.push('−120 BYN', 'настр. +12', 'не в копилку'); break;
+    case 'home_workout': eff.push('бесплатно', 'здор. +3', 'стресс −3', 'настр. +1'); break;
+    case 'meditate': eff.push('бесплатно', 'стресс −6', 'настр. +3', 'благоп. +1'); break;
+    case 'read_book': eff.push('бесплатно', 'настр. +4', 'благоп. +2', 'стресс −2'); break;
+    case 'home_cinema': eff.push('бесплатно', 'настр. +5', 'благоп. +2', 'стресс −2'); break;
+    case 'call_friends': eff.push('бесплатно', 'настр. +4', 'благоп. +2', 'друзья +5'); break;
+    case 'coffee_break': eff.push('−35 BYN', 'настр. +4', 'стресс −2'); break;
+    case 'massage': eff.push('−90 BYN', 'здор. +6', 'стресс −10', 'настр. +3'); break;
+    case 'friends_dinner': eff.push('−70 BYN', 'настр. +8', 'благоп. +3', 'друзья +8'); break;
+    case 'delivery_food': eff.push('−55 BYN', 'сытость +25', 'настр. +5', 'благоп. +1'); break;
+    case 'museum': eff.push('−45 BYN', 'настр. +6', 'благоп. +3'); break;
   }
   return eff;
 }
@@ -928,11 +1175,11 @@ function setNeedsFilter(needId) {
 function actionMatchesNeed(a, needId) {
   if (!needId) return true;
   const map = {
-    mood: ['rest', 'cafe', 'cinema', 'hobby', 'family_out', 'spouse_date', 'clothes_new', 'friends_meet'],
-    health: ['rest', 'pharmacyW', 'sport', 'food_plus', 'food_premium'],
-    stress: ['rest', 'sport', 'walk', 'cinema'],
-    hunger: ['food', 'food_plus', 'food_premium'],
-    wellbeing: ['walk', 'family_out', 'clothes_new', 'friends_meet', 'spouse_date']
+    mood: ['rest', 'cafe', 'cinema', 'hobby', 'family_out', 'spouse_date', 'clothes_new', 'friends_meet', 'home_cinema', 'read_book', 'call_friends', 'coffee_break', 'massage', 'friends_dinner', 'museum'],
+    health: ['rest', 'pharmacyW', 'sport', 'food_plus', 'food_premium', 'home_workout', 'massage'],
+    stress: ['rest', 'sport', 'walk', 'cinema', 'home_workout', 'meditate', 'read_book', 'home_cinema', 'coffee_break', 'massage'],
+    hunger: ['food', 'food_plus', 'food_premium', 'delivery_food'],
+    wellbeing: ['walk', 'family_out', 'clothes_new', 'friends_meet', 'spouse_date', 'read_book', 'home_cinema', 'call_friends', 'friends_dinner', 'museum']
   };
   return (map[needId] || []).includes(a.id);
 }
@@ -946,12 +1193,14 @@ function toggleAction(actionId) {
       if (other) game.selectedActions[game.selectedActions.indexOf(other)] = actionId;
       else if (game.selectedActions.length < game.maxPicks) game.selectedActions.push(actionId);
     }
+    checkWishesLive();
     render();
     if (typeof pulseActionFeedback === 'function') pulseActionFeedback(actionId, idx < 0);
     return;
   }
   if (idx >= 0) game.selectedActions.splice(idx, 1);
   else if (game.selectedActions.length < game.maxPicks) game.selectedActions.push(actionId);
+  checkWishesLive();
   render();
   if (typeof pulseActionFeedback === 'function') pulseActionFeedback(actionId, idx < 0);
 }
@@ -1002,6 +1251,16 @@ function applyAction(a) {
     case 'spouse_date': game.cash -= 60; game.mood += Math.round(12 * getTraitMod('familyMood')); game.wellbeing = clamp((game.wellbeing ?? 60) + 5, 0, 100); adjustRelation('spouse', 8); break;
     case 'friends_meet': game.cash -= 50; game.mood += Math.round(8 * getTraitMod('leisureMood')); game.wellbeing = clamp((game.wellbeing ?? 60) + 4, 0, 100); adjustRelation('friends', 9); break;
     case 'sport': game.cash -= 40; game.health += Math.round(6 * getTraitMod('healthBonus')); game.stress = clamp((game.stress || 0) - 5, 0, 100); addSkillXp('healthS', 20); break;    case 'impulse_buy': game.cash -= Math.round(120 * getTraitMod('impulseMul')); game.mood += 12; game._goalsOfWeekHit = (game._goalsOfWeekHit || 0); break;
+    case 'home_workout': game.health = clamp(game.health + Math.round(3 * getTraitMod('healthBonus')), 0, 100); game.stress = clamp((game.stress || 0) - 3, 0, 100); game.mood += 1; addSkillXp('healthS', 12); break;
+    case 'meditate': game.stress = clamp((game.stress || 0) - 6, 0, 100); game.mood += 3; game.wellbeing = clamp((game.wellbeing ?? 60) + 1, 0, 100); break;
+    case 'read_book': game.mood += 4; game.wellbeing = clamp((game.wellbeing ?? 60) + 2, 0, 100); game.stress = clamp((game.stress || 0) - 2, 0, 100); break;
+    case 'home_cinema': game.mood += 5; game.wellbeing = clamp((game.wellbeing ?? 60) + 2, 0, 100); game.stress = clamp((game.stress || 0) - 2, 0, 100); break;
+    case 'call_friends': game.mood += 4; game.wellbeing = clamp((game.wellbeing ?? 60) + 2, 0, 100); adjustRelation('friends', 5); break;
+    case 'coffee_break': game.cash -= 35; game.mood += 4; game.stress = clamp((game.stress || 0) - 2, 0, 100); break;
+    case 'massage': game.cash -= 90; game.health = clamp(game.health + Math.round(6 * getTraitMod('healthBonus')), 0, 100); game.stress = clamp((game.stress || 0) - 10, 0, 100); game.mood += 3; break;
+    case 'friends_dinner': game.cash -= 70; game.mood += Math.round(8 * getTraitMod('leisureMood')); game.wellbeing = clamp((game.wellbeing ?? 60) + 3, 0, 100); adjustRelation('friends', 8); break;
+    case 'delivery_food': game.cash -= 55; game.hunger = clamp((game.hunger ?? 70) + 25, 0, 100); game.mood += 5; game.wellbeing = clamp((game.wellbeing ?? 60) + 1, 0, 100); break;
+    case 'museum': game.cash -= 45; game.mood += 6; game.wellbeing = clamp((game.wellbeing ?? 60) + 3, 0, 100); break;
   }
 }
 
@@ -1025,6 +1284,11 @@ function estimateSelectedActionsCost() {
     else if (id === 'clothes_new') sum += 180;
     else if (id === 'impulse_buy') sum += 120;
     else if (id === 'impulse') sum += game._weekImpulse ? game._weekImpulse.amount : 0;
+    else if (id === 'coffee_break') sum += 35;
+    else if (id === 'massage') sum += 90;
+    else if (id === 'friends_dinner') sum += 70;
+    else if (id === 'delivery_food') sum += 55;
+    else if (id === 'museum') sum += 45;
   }
   return sum;
 }
@@ -1073,12 +1337,12 @@ function confirmSelection() {
     const pending = game.pendingIncome || 0;
     const total = portion + pending;
     game.cash += total; weekIncome += total; game.pendingIncome = 0;
-    let msg = `💰 Зарплата (${tag}): +${Math.round(portion)} руб.`;
+    let msg = `💰 Зарплата (${tag}): +${Math.round(portion)} BYN`;
     if (pending > 0) msg += ` + накопленное ${Math.round(pending)}`;
     log(msg, 'income');
-    showToast(`💰 Зарплата (${tag}): +${Math.round(total)} руб.`, 'income', true);
+    showToast(`💰 Зарплата (${tag}): +${Math.round(total)} BYN`, 'income', true);
   } else if ((game.pendingIncome || 0) > 0) {
-    log(`⏳ К выплате: ${Math.round(game.pendingIncome)} руб. (придёт с зарплатой)`, 'event');
+    log(`⏳ К выплате: ${Math.round(game.pendingIncome)} BYN (придёт с зарплатой)`, 'event');
   }
 
   // Автоперевод в накопления
@@ -1089,7 +1353,7 @@ function confirmSelection() {
       game.depositRev += amt;
       game._transferredThisWeek += amt;
       game._autoSaveStreak = (game._autoSaveStreak || 0) + 1;
-      log(`🤖 Автоперевод: ${amt} ₽ → отзывный вклад`, 'income');
+      log(`🤖 Автоперевод: ${amt} BYN → отзывный вклад`, 'income');
       addSkillXp('fin', 12);
     }
   } else {
@@ -1118,9 +1382,9 @@ function confirmSelection() {
   } else {
     game.hunger = clamp((game.hunger ?? 70) - 30, 0, 100);
     game.health -= 5; game.mood -= 10; game.stress = clamp((game.stress || 0) + 8, 0, 100);
-    log(`🍽️ Без продуктов: голод ${Math.round(game.hunger)} (−30), −5 здор., −10 настр.`, 'lose');
+    log(`🍽️ Без продуктов: сытость ${Math.round(game.hunger)} (−30), −5 здор., −10 настр.`, 'lose');
   }
-  if ((game.hunger ?? 100) < 25) { game.health -= 5; log('🍽️ Сильный голод: −5 здор.', 'lose'); }
+  if ((game.hunger ?? 100) < 25) { game.health -= 5; log('🍽️ Низкая сытость: −5 здор.', 'lose'); }
   if (!game.hasCar && !game.selectedActions.includes('transport')) { game.mood -= 8; game.stress = clamp((game.stress || 0) + 5, 0, 100); log('🚌 Без транспорта: −8 настр.', 'lose'); }
   if (totalKids() > 0 && !game.selectedActions.includes('kids_act')) { game.family.kidsHappiness = clamp(game.family.kidsHappiness - 20, 0, 100); game.mood -= 6; game.stress = clamp((game.stress || 0) + 4, 0, 100); log('🎨 Кружок пропущен: −20 счастье детей', 'lose'); }
 
@@ -1134,6 +1398,19 @@ function confirmSelection() {
     if (diffCash > 0) weekIncome += diffCash; else weekExpense += -diffCash;
     log(`${a.icon} ${a.name}: ${diffCash >= 0 ? '+' : ''}${diffCash}`, diffCash >= 0 ? 'income' : 'expense');
   }
+  // v8: мудлеты выбранных действий и карьерный прогресс
+  for (const a of actions) {
+    const m = (typeof ACTION_MOODLETS !== 'undefined') ? ACTION_MOODLETS[a.id] : null;
+    if (m) addMoodlet('act_' + a.id, m.label, m.icon, m.fx, m.weeks);
+  }
+  let perf = 0;
+  if (game.selectedActions.includes('overtime')) perf += 12;
+  if (game.selectedActions.includes('side')) perf += 5;
+  if (game.selectedActions.includes('side_offer')) perf += 4;
+  if (game.selectedActions.includes('rest') || game.selectedActions.includes('walk') || game.selectedActions.includes('sport')) perf += 3;
+  if ((game.stress || 0) >= 75) perf -= 8;
+  addCareerPerf(perf);
+  if (game._weekInterrupt && game._weekInterrupt.resolved === false) game._weekInterrupt.resolved = -1;
 
   // Импульсивная покупка, предложенная на неделе (если не выбрана в действиях)
   if (game._weekImpulse && !game.selectedActions.includes('impulse')) {
@@ -1149,11 +1426,12 @@ function confirmSelection() {
   if (moodDelta <= 0 || game.mood < 35) game.lowMoodStreak = (game.lowMoodStreak || 0) + 1; else game.lowMoodStreak = 0;
 
   // Болезнь: здоровье + голод < 100 → болезнь; случайная — не чаще 1 раза в 2 месяца
-  if (game.sickWeeks > 0) {
+    if (game.sickWeeks > 0) {
     const cost = Math.round((game.insurance.health ? SICK_COST_INSURED : SICK_COST_BASE) * getHealthSkillMul());
     game.cash -= cost; weekExpense += cost; sickCostThisWeek += cost; game.health -= 10; game.sickThisWeek = true;
     log(`🤒 Болезнь: обяз. расходы −${cost}`, 'lose');
-    showToast(`🤒 Болезнь: −${cost} руб.`, 'expense', false);
+    showToast(`🤒 Болезнь: −${cost} BYN`, 'expense', false);
+    addMoodlet('sick_' + game.week, 'Болезнь', '🤒', { mood: -3, stress: 3 }, 2);
     game.sickWeeks--;
     game._sickCount = (game._sickCount || 0) + 1;
   } else {
@@ -1162,16 +1440,17 @@ function confirmSelection() {
     const randomCooldownOk = (game.week - (game._lastRandomSickWeek ?? -99)) >= 8;
     let sickCause = null;
     if (weakNow && weeksSinceAnySick >= 2) sickCause = 'weak';
-    else if (randomCooldownOk && Math.random() < 0.15 * (diff.sickChanceMul || 1)) sickCause = 'random';
+    else if (randomCooldownOk && Math.random() < 0.15 * (diff.sickChanceMul || 1) * (hasAspirationPerk('healthy') ? 0.7 : 1)) sickCause = 'random';
     if (sickCause) {
       const cost = Math.round((game.insurance.health ? SICK_COST_INSURED : SICK_COST_BASE) * getHealthSkillMul());
       game.cash -= cost; weekExpense += cost; sickCostThisWeek += cost;
       game.health -= 15; game.mood = clamp(game.mood - 5, 0, 100);
       game.sickThisWeek = true; game.sickWeeks = Math.random() < 0.30 ? 1 : 0;
       game._lastSickWeek = game.week;
-      if (sickCause === 'weak') log(`🤒 Здоровье + голод < 100 — вы заболели: −${cost}`, 'lose');
+      addMoodlet('sick_' + game.week, 'Болезнь', '🤒', { mood: -3, stress: 3 }, 2);
+      if (sickCause === 'weak') log(`🤒 Здоровье + сытость < 100 — вы заболели: −${cost}`, 'lose');
       else { game._lastRandomSickWeek = game.week; log(`🤒 Случайная болезнь: −${cost}`, 'lose'); }
-      showToast(`🤒 Болезнь! −${cost} руб.`, 'expense', true);
+      showToast(`🤒 Болезнь! −${cost} BYN`, 'expense', true);
       game._sickCount = (game._sickCount || 0) + 1;
     }
   }
@@ -1215,7 +1494,7 @@ function confirmSelection() {
         weekExpense += needPay; debtPaymentThisWeek = needPay;
         game._missedPayments = 0;
         log(`💳 Обяз. платёж: −${needPay}`, 'expense');
-        showToast(`💳 Обяз. платёж: −${needPay} руб.`, 'expense', false);
+        showToast(`💳 Обяз. платёж: −${needPay} BYN`, 'expense', false);
       } else {
         const partial = Math.max(0, game.cash);
         game.cash -= partial;
@@ -1228,13 +1507,14 @@ function confirmSelection() {
         game._missedPayments = (game._missedPayments || 0) + 1;
         log(`⚠️ Просрочка по долгу! (${game._missedPayments}/${MISSED_PAYMENT_LIMIT})`, 'lose');
         showToast(`⚠️ Просрочка по долгу! (${game._missedPayments}/${MISSED_PAYMENT_LIMIT})`, 'expense', true);
+        addMoodlet('debt_missed', 'Просрочка по долгу', '⚠️', { stress: 5, mood: -2 }, 2);
         if (game._missedPayments >= MISSED_PAYMENT_LIMIT) {
           game.restructured = true;
           game._restructureMonths = 6;
           game.microDebt = 0; game.creditDebt = 0;
           game._restructureDebt = Math.round(getTotalDebt() * 1.1);
-          log(`📉 Реструктуризация долга: ${game._restructureDebt} ₽ под 0% на 6 месяцев`, 'event');
-          showToast(`📉 Реструктуризация долга: ${game._restructureDebt} ₽`, 'warn', true);
+          log(`📉 Реструктуризация долга: ${game._restructureDebt} BYN под 0% на 6 месяцев`, 'event');
+          showToast(`📉 Реструктуризация долга: ${game._restructureDebt} BYN`, 'warn', true);
         }
       }
     }
@@ -1300,6 +1580,7 @@ function confirmSelection() {
   if ((game.stress || 0) >= 60) game.mood = clamp(game.mood - 2, 0, 100);
   if ((game.stress || 0) >= 90) game.mood = clamp(game.mood - 3, 0, 100);
   if ((game.stress || 0) >= 70 && game.cash > 0) game.cash = Math.max(0, game.cash - Math.min(30, Math.round(game.cash * 0.02)));
+  if (hasAspirationPerk('calm')) game.stress = clamp((game.stress || 0) - 2, 0, 100);
 
   // Благополучие: недельная динамика и влияние на настроение/здоровье/стресс
   game.wellbeing = clamp((game.wellbeing ?? 60) - 1, 0, 100);
@@ -1317,6 +1598,7 @@ function confirmSelection() {
   game.stress = clamp(game.stress || 0, 0, 100);
   game.wellbeing = clamp(game.wellbeing ?? 60, 0, 100);
   game.family.kidsHappiness = clamp(game.family.kidsHappiness, 0, 100);
+  checkWishesLive();
   updateWishes();
   applyRelationEffects();
   resolveWishes();
@@ -1337,11 +1619,12 @@ function confirmSelection() {
     monthlyReport = { month: monthNumber(), income: Math.round(game.monthlyIncome), expense: Math.round(game.monthlyExpense),
       savings: Math.round(game.monthlySavings), goal: game.totalGoalCost };
     log(`📊 Месяц ${monthNumber()}: +${monthlyReport.income}, −${monthlyReport.expense}, отложено ${monthlyReport.savings >= 0 ? '+' : ''}${monthlyReport.savings}`, 'event');
-    if (monthlyReport.savings >= 0) showToast(`📊 Отложено: +${monthlyReport.savings} руб.`, 'info', false);
+    if (monthlyReport.savings >= 0) showToast(`📊 Отложено: +${monthlyReport.savings} BYN`, 'info', false);
     else showToast(`📊 Месяц в минусе: ${monthlyReport.savings}`, 'expense', false);
   }
 
   game.weekSummary = { income: weekIncome, expense: weekExpense, sitCash, sitText, monthlyReport,
+    newMoodlets: (game._newMoodletsThisWeek || []).slice(),
     wishes: (game.wishes || []).map(w => ({ id: w.id, done: w.done })), wishResult: game.wishResult || null,
     relAvg: Math.round(getRelationAvg()),
     sickCost: sickCostThisWeek, debtPayment: debtPaymentThisWeek, penalties,
@@ -1387,7 +1670,7 @@ function takeMortgage(type) {
   if (!aptGoal) { alert('Цель «Квартира» не выбрана'); return; }
   if (game.mortgage.active) { alert('Ипотека уже оформлена'); return; }
   const downPayment = aptGoal.cost * game.mortgage.downPct;
-  if (game.cash < downPayment) { alert(`Нужно ${Math.round(downPayment)} руб. на взнос`); return; }
+  if (game.cash < downPayment) { alert(`Нужно ${Math.round(downPayment)} BYN на взнос`); return; }
   game.cash -= downPayment;
   const principal = aptGoal.cost - downPayment;
   game.mortgage.active = true; game.mortgage.principal = principal; game.mortgage.remaining = principal;
@@ -1439,7 +1722,7 @@ function takeMicroloan() {
   game.cash += loan; game.microDebt += loan;
   game._everHadDebt = true;
   log(`🆘 Микрозайм: +${loan} (0,5%/нед)`, 'event');
-  showToast(`🆘 Микрозайм: +${loan} руб.`, 'expense', false);
+  showToast(`🆘 Микрозайм: +${loan} BYN`, 'expense', false);
   game.phase = 'result';
   if (typeof maybeShowWeekReport === 'function') maybeShowWeekReport(game.weekSummary);
   render();
@@ -1617,12 +1900,27 @@ function sellAllUsd() {
 }
 function setAllAllocation(type) {
   if (game.phase !== 'allocate') return;
-  const el = document.getElementById('transferInput');
   const cashNet = Math.max(0, Math.round(game.cash));
-  if (el) el.value = cashNet;
-  const map = { rev: 'depositRevInput', nonrev: 'depositNonRevInput', usd: 'usdBuyInput', repay: 'repayInput' };
-  const inp = document.getElementById(map[type] || type);
-  if (inp) inp.value = cashNet;
+  ['depositRevInput', 'depositNonRevInput', 'usdBuyInput', 'repayInput'].forEach(id => {
+    const inp = document.getElementById(id);
+    if (inp) inp.value = 0;
+  });
+  if (type === 'rev') {
+    const inp = document.getElementById('depositRevInput');
+    if (inp) inp.value = cashNet;
+  } else if (type === 'rev50') {
+    const inp = document.getElementById('depositRevInput');
+    if (inp) inp.value = Math.floor(cashNet * 0.5);
+  } else if (type === 'nonrev') {
+    const inp = document.getElementById('depositNonRevInput');
+    if (inp) inp.value = cashNet;
+  } else if (type === 'usd') {
+    const inp = document.getElementById('usdBuyInput');
+    if (inp) inp.value = cashNet;
+  } else if (type === 'repay') {
+    const inp = document.getElementById('repayInput');
+    if (inp) inp.value = cashNet;
+  }
   updateRemain();
 }
 function saveAllRemainder() {
@@ -1689,6 +1987,7 @@ function confirmAllocation(silent) {
 
   game._transferredThisWeek = (game._transferredThisWeek || 0) + transferred;
   if (transferred > 0) game._goalsOfWeekHit = (game._goalsOfWeekHit || 0) + 1;
+  checkWishesLive();
 
   if (game.cash < -0.5 && game.week <= 2) coverShortfallFromSavings(-game.cash);
   if (game.cash < -0.5) {
@@ -1723,7 +2022,7 @@ function renderAutoLoanModal() {
   if (!body) return;
   body.innerHTML = `
     <div class="modal-header"><span>🏦 Кредит наличными</span><button class="modal-close" onclick="closeSceneModal()">✕</button></div>
-    <p class="modal-desc">Вы потратили больше, чем было в кошельке. Банк одобрил кредит <b>${info.amount} ₽</b> под 12,3% годовых. Общий долг: <b>${info.totalDebt} ₽</b>.</p>
+    <p class="modal-desc">Вы потратили больше, чем было в кошельке. Банк одобрил кредит <b>${info.amount} BYN</b> под 12,3% годовых. Общий долг: <b>${info.totalDebt} BYN</b>.</p>
     <div class="phase-actions"><button class="btn" onclick="closeSceneModal()">Понятно</button></div>`;
   document.getElementById('scene-modal').style.display = 'flex';
   game._modalShowing = true;
@@ -1797,20 +2096,20 @@ function buildWeekStory(s) {
   const parts = [];
   parts.push(`<b>Неделя ${game.week}.</b> `);
   const salaryTag = isSalaryWeek() ? (isSalaryFirstHalf() ? '(1/2 зарплаты)' : '(2/2 зарплаты)') : '';
-  if (s.income > 0) parts.push(`Ты получил <span class="ws-highlight">${Math.round(s.income)} ₽</span>${salaryTag ? ' ' + salaryTag : ''}. `);
-  if (s.expense > 0) parts.push(`Расходы составили <span class="ws-warning">${Math.round(s.expense)} ₽</span>. `);
-  if (s.sickCost > 0) parts.push(`<span class="ws-bad">Болезнь съела ${Math.round(s.sickCost)} ₽.</span> `);
-  if (s.debtPayment > 0) parts.push(`<span class="ws-bad">Обязательный платёж по долгу: −${Math.round(s.debtPayment)} ₽.</span> `);
-  if (s.sitCash) parts.push(`Ситуация: ${s.sitText} (<span class="ws-warning">${s.sitCash >= 0 ? '+' : ''}${s.sitCash} ₽</span>). `);
-  if (s.sideTitle) parts.push(`🛠️ Подработка «${s.sideTitle}»: <span class="ws-highlight">+${s.sidePay} ₽</span>. `);
+  if (s.income > 0) parts.push(`Ты получил <span class="ws-highlight">${Math.round(s.income)} BYN</span>${salaryTag ? ' ' + salaryTag : ''}. `);
+  if (s.expense > 0) parts.push(`Расходы составили <span class="ws-warning">${Math.round(s.expense)} BYN</span>. `);
+  if (s.sickCost > 0) parts.push(`<span class="ws-bad">Болезнь съела ${Math.round(s.sickCost)} BYN.</span> `);
+  if (s.debtPayment > 0) parts.push(`<span class="ws-bad">Обязательный платёж по долгу: −${Math.round(s.debtPayment)} BYN.</span> `);
+  if (s.sitCash) parts.push(`Ситуация: ${s.sitText} (<span class="ws-warning">${s.sitCash >= 0 ? '+' : ''}${s.sitCash} BYN</span>). `);
+  if (s.sideTitle) parts.push(`🛠️ Подработка «${s.sideTitle}»: <span class="ws-highlight">+${s.sidePay} BYN</span>. `);
   if (s.kittyBorn) parts.push(`🐱 Родились котята: <span class="ws-highlight">+${s.kittyBorn}</span>. `);
   if (game.currentChallengeCompleted) {
     const ch = getChallenge();
     if (ch) parts.push(`<span class="ws-highlight">🎯 Вызов «${ch.title}» выполнен!</span> `);
   }
   const savingsDelta = getSavingsNet() - (game._weekStartSavings || getSavingsNet());
-  if (savingsDelta > 0) parts.push(`Накопления выросли на <span class="ws-highlight">+${Math.round(savingsDelta)} ₽</span>. `);
-  else if (savingsDelta < 0) parts.push(`Накопления снизились на <span class="ws-bad">${Math.round(savingsDelta)} ₽</span>. `);
+  if (savingsDelta > 0) parts.push(`Накопления выросли на <span class="ws-highlight">+${Math.round(savingsDelta)} BYN</span>. `);
+  else if (savingsDelta < 0) parts.push(`Накопления снизились на <span class="ws-bad">${Math.round(savingsDelta)} BYN</span>. `);
   parts.push(`Настроение ${Math.round(game.mood)}, здоровье ${Math.round(game.health)}.`);
   return parts.join('');
 }
@@ -1822,9 +2121,9 @@ function buildWeekComparison(s) {
   const incDiff = s.income - lw.income;
   const expDiff = s.expense - lw.expense;
   const savDiff = (getSavingsNet() - (game._weekStartSavings || 0)) - (lw.savingsDelta || 0);
-  if (Math.abs(incDiff) > 1) rows.push(`<div class="wc-row"><span class="lbl">Доход vs прошлая неделя</span><span class="val ${incDiff >= 0 ? 'pos' : 'neg'}">${incDiff >= 0 ? '+' : ''}${Math.round(incDiff)} ₽</span></div>`);
-  if (Math.abs(expDiff) > 1) rows.push(`<div class="wc-row"><span class="lbl">Расходы vs прошлая неделя</span><span class="val ${expDiff >= 0 ? 'neg' : 'pos'}">${expDiff >= 0 ? '+' : ''}${Math.round(expDiff)} ₽</span></div>`);
-  if (Math.abs(savDiff) > 1) rows.push(`<div class="wc-row"><span class="lbl">Накопления vs прошлая неделя</span><span class="val ${savDiff >= 0 ? 'pos' : 'neg'}">${savDiff >= 0 ? '+' : ''}${Math.round(savDiff)} ₽</span></div>`);
+  if (Math.abs(incDiff) > 1) rows.push(`<div class="wc-row"><span class="lbl">Доход vs прошлая неделя</span><span class="val ${incDiff >= 0 ? 'pos' : 'neg'}">${incDiff >= 0 ? '+' : ''}${Math.round(incDiff)} BYN</span></div>`);
+  if (Math.abs(expDiff) > 1) rows.push(`<div class="wc-row"><span class="lbl">Расходы vs прошлая неделя</span><span class="val ${expDiff >= 0 ? 'neg' : 'pos'}">${expDiff >= 0 ? '+' : ''}${Math.round(expDiff)} BYN</span></div>`);
+  if (Math.abs(savDiff) > 1) rows.push(`<div class="wc-row"><span class="lbl">Накопления vs прошлая неделя</span><span class="val ${savDiff >= 0 ? 'pos' : 'neg'}">${savDiff >= 0 ? '+' : ''}${Math.round(savDiff)} BYN</span></div>`);
   if (!rows.length) return '';
   return `<div class="week-comparison">${rows.join('')}</div>`;
 }
@@ -1926,6 +2225,8 @@ function loadGame() {
     if (game.inventory === undefined) game.inventory = defaultInventory({});
     if (game.inventory) game.inventory.forEach(it => { if (!it.buyPrice) it.buyPrice = Math.round((it.value || 200) * 4); });
     if (game.hunger === undefined) game.hunger = 70;
+    // v8: динамика
+    ensureDynamics();
     if (game._lastSickWeek === undefined) game._lastSickWeek = 0;
     if (game._lastRandomSickWeek === undefined) game._lastRandomSickWeek = -99;
     if (!Array.isArray(game.replaceNeeded)) game.replaceNeeded = [];
@@ -1935,8 +2236,9 @@ function loadGame() {
     }
     if (game.mortgage && game.mortgage.downPct === undefined) game.mortgage.downPct = 0.2;
     game.totalGoalCost = getTotalGoalCost();
+  ensureDynamics();
   initRelations();
-  pickWishes();
+  if (!Array.isArray(game.wishes) || !game.wishes.length) pickWishes();
   if (game.trait) { const tr = TRAITS.find(t => t.id === game.trait); if (tr) log('🎭 Черта: ' + tr.name + ' — ' + tr.desc); }
     document.getElementById('setup-screen').classList.remove('active');
     document.getElementById('game-screen').classList.add('active');
@@ -2028,6 +2330,7 @@ function autoPlayStep() {
   if (!game || game.phase === 'over') return;
   const phase = game.phase;
   if (phase === 'select') {
+    if (game._weekInterrupt && game._weekInterrupt.resolved === false) resolveInterrupt(0);
     const avail = getAvailableActions();
     const picked = [];
     const prefer = ['overtime', 'side', 'rest', 'walk', 'pet_time', 'kids_act', 'transport', 'food'];

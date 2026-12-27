@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru" data-theme="light">
 <head>
   <meta charset="UTF-8">
@@ -16,7 +16,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=74">
+  <link rel="stylesheet" href="style.css?v=82">
 </head>
 <body>
 <div id="app">
@@ -120,7 +120,7 @@
           <div class="setup-section">
             <div class="label" data-num="B">Работа и доход</div>
             <div class="form-grid">
-              <div class="form-field"><label>Зарплата (BYN/мес)</label><input type="number" id="salary" value="2000" min="0"></div>
+              <div class="form-field"><label>Зарплата (BYN/мес)</label><input type="number" id="salary" value="2680" min="0"></div>
               <div class="form-field"><label>Тип зарплаты</label>
                 <select id="salaryMode"><option value="net">На руки (net)</option><option value="gross">До вычета (gross, −14%)</option></select></div>
               <div class="form-field"><label>Зарплата супруга (BYN/мес)</label><input type="number" id="spouseIncome" value="0" min="0"></div>
@@ -134,7 +134,7 @@
             <div class="form-grid">
               <div class="form-field"><label>Ситуация с жильём</label>
                 <select id="housingType" onchange="toggleRent()"><option value="own">Своё жильё</option><option value="rent">Аренда</option></select></div>
-              <div class="form-field" id="rentField" style="display:none"><label>Аренда (BYN/мес)</label><input type="number" id="rent" value="750" min="0"></div>
+              <div class="form-field" id="rentField" style="display:none"><label>Аренда (BYN/мес)</label><input type="number" id="rent" value="1000" min="0"></div>
               <div class="form-field"><label>Ипотека: взнос, %</label><input type="number" id="mortgageDown" value="20" min="5" max="90"></div>
               <div class="form-field"><label>Ипотека: ставка дифф., %</label><input type="number" id="mortgageRateDiff" value="10.9" step="0.1" min="0"></div>
               <div class="form-field"><label>Ипотека: ставка аннуит., %</label><input type="number" id="mortgageRateAnn" value="14.5" step="0.1" min="0"></div>
@@ -157,10 +157,10 @@
           <div class="setup-section">
             <div class="label" data-num="E">Расходы по месяцам (BYN)</div>
             <div class="form-grid">
-              <div class="form-field"><label>ЖКХ (базово)</label><input type="number" id="utilitiesMonth" value="100" min="0"></div>
-              <div class="form-field"><label>Лекарства</label><input type="number" id="pharmacyMonth" value="50" min="0"></div>
-              <div class="form-field"><label>Связь</label><input type="number" id="connectMonth" value="30" min="0"></div>
-              <div class="form-field"><label>Спорт</label><input type="number" id="gymMonth" value="0" min="0"></div>
+              <div class="form-field"><label>ЖКХ (базово)</label><input type="number" id="utilitiesMonth" value="180" min="0"></div>
+              <div class="form-field"><label>Лекарства</label><input type="number" id="pharmacyMonth" value="60" min="0"></div>
+              <div class="form-field"><label>Связь</label><input type="number" id="connectMonth" value="55" min="0"></div>
+              <div class="form-field"><label>Спорт</label><input type="number" id="gymMonth" value="25" min="0"></div>
               <div class="form-field"><label>Топливо (авто)</label><input type="number" id="fuelMonth" value="0" min="0"></div>
             </div>
           </div>
@@ -168,9 +168,9 @@
           <div class="setup-section">
             <div class="label" data-num="F">Расходы по неделям (BYN)</div>
             <div class="form-grid">
-              <div class="form-field"><label>Продукты</label><input type="number" id="foodWeek" value="110" min="0"></div>
+              <div class="form-field"><label>Продукты</label><input type="number" id="foodWeek" value="95" min="0"></div>
               <div class="form-field"><label>Транспорт</label><input type="number" id="transportWeek" value="18" min="0"></div>
-              <div class="form-field"><label>Развлечения</label><input type="number" id="entertainmentWeek" value="60" min="0"></div>
+              <div class="form-field"><label>Развлечения</label><input type="number" id="entertainmentWeek" value="30" min="0"></div>
               <div class="form-field"><label>Старт месяца</label><select id="startMonth"></select></div>
             </div>
           </div>
@@ -279,8 +279,9 @@
 
 <div class="toast-stack" id="toast-stack"></div>
 
-<script src="data.js?v=74"></script>
-<script src="game.js?v=74"></script>
-<script src="ui.js?v=74"></script>
+<script src="data.js?v=82"></script>
+<script src="game.js?v=82"></script>
+<script src="ui.js?v=82"></script>
 </body>
 </html>
+
