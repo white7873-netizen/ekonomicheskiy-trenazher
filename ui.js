@@ -26,6 +26,218 @@ function renderAvatar() {
   </div>`;
 }
 
+/* ===== v7: АНИМАЦИОННЫЙ ФИДБЕК ДЕЙСТВИЙ ===== */
+function confettiBurst() {
+  try {
+    const colors = ['#007aff', '#5856d6', '#30d158', '#ff9f0a', '#ff453a', '#64d2ff'];
+    for (let i = 0; i < 26; i++) {
+      const p = document.createElement('div');
+      p.className = 'confetti-piece';
+      p.style.left = (Math.random() * 100) + 'vw';
+      p.style.top = '-10px';
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = (Math.random() * 0.25) + 's';
+      const dur = 1.1 + Math.random() * 0.8;
+      p.style.animationDuration = dur + 's';
+      p.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), (dur + 0.5) * 1000);
+    }
+  } catch (e) {}
+}
+function pulseActionFeedback(actionId, selected) {
+  try {
+    const cards = document.querySelectorAll('.action-card');
+    let target = null;
+    for (const c of cards) {
+      const oc = c.getAttribute('onclick') || '';
+      if (oc.includes(`'${actionId}'`)) { target = c; break; }
+    }
+    if (target) {
+      target.classList.remove('rippling');
+      void target.offsetWidth;
+      target.classList.add('rippling');
+      if (selected) {
+        target.classList.remove('selected');
+        void target.offsetWidth;
+        target.classList.add('selected');
+      }
+    }
+    if (typeof playSound === 'function') playSound('click');
+    const a = (typeof ACTIONS_POOL !== 'undefined') ? ACTIONS_POOL.find(x => x.id === actionId) : null;
+    if (a) {
+      const av = document.querySelector('.avatar');
+      if (av) {
+        av.classList.remove('av-flash'); void av.offsetWidth; av.classList.add('av-flash');
+        const r = av.getBoundingClientRect();
+        const chip = document.createElement('div');
+        const preview = (typeof getActionPreview === 'function') ? getActionPreview(a) : '';
+        const positive = /^\+/.test(preview || '');
+        chip.className = 'float-chip ' + (positive ? 'pos' : 'neg');
+        chip.textContent = (a.icon || '') + ' ' + (preview || a.name);
+        chip.style.left = Math.round(r.left + r.width / 2 - 30) + 'px';
+        chip.style.top = Math.round(r.top + 6) + 'px';
+        document.body.appendChild(chip);
+        setTimeout(() => chip.remove(), 950);
+      }
+    }
+  } catch (e) {}
+}
+/* ===== v7: ПАНЕЛЬ ПОТРЕБНОСТЕЙ ===== */
+function renderNeedsPanel() {
+  const el = document.getElementById('needs-panel');
+  if (!el || !game) return;
+  const needs = (typeof getNeeds === 'function') ? getNeeds() : [];
+  const filter = game.selectedNeedsFilter || null;
+  const worst = (typeof getWorstNeed === 'function') ? getWorstNeed() : null;
+  const rows = needs.map(n => {
+    const score = n.invert ? 100 - n.value : n.value;
+    const cls = score >= 60 ? 'good' : score >= 35 ? 'warn' : 'bad';
+    return `<button class="need-row ${cls} ${filter === n.id ? 'active' : ''}" onclick="setNeedsFilter('${n.id}')" title="Показать действия для этой потребности">
+      <span class="need-ic">${n.icon}</span>
+      <span class="need-label">${n.label}</span>
+      <span class="need-bar"><span class="need-fill" style="width:${Math.max(0, Math.min(100, n.value))}%"></span></span>
+      <span class="need-val">${n.value}</span>
+    </button>`;
+  }).join('');
+  const hint = worst && worst.need
+    ? `<div class="needs-hint">Просело: <b>${worst.need.icon} ${worst.need.label}</b> — нажмите на шкалу, чтобы подсветить подходящие действия.</div>`
+    : '';
+  el.innerHTML = `<div class="needs-head">💚 Потребности</div>${rows}${hint}`;
+}
+
+/* ===== v7: ПЕРСОНАЖ ===== */
+function renderCharacterPanel() {
+  const el = document.getElementById('character-panel');
+  if (!el || !game) return;
+  const tr = (typeof getGameTrait === 'function') ? getGameTrait() : null;
+  const skills = (typeof SKILLS !== 'undefined') ? SKILLS : [];
+  const rel = game.relations || {};
+  const relLabels = { spouse: '💑 Супруг(а)', kids: '👶 Дети', friends: '👫 Друзья' };
+  const skillsHtml = skills.map(s => {
+    const st = (game.skills && game.skills[s.id]) || { xp: 0, lvl: 0 };
+    const pct = Math.round((st.xp || 0) / 100 * 100);
+    const bonus = (s.levels && s.levels[Math.max(0, st.lvl - 1)]) ? s.levels[Math.max(0, st.lvl - 1)].bonus : '';
+    return `<div class="skill-row">
+      <span class="skill-ic">${s.icon}</span>
+      <div class="skill-body">
+        <div class="skill-name">${s.name} <span class="skill-lvl">ур. ${st.lvl}</span></div>
+        <div class="skill-bar"><span class="skill-fill" style="width:${pct}%"></span></div>
+        ${bonus ? `<div class="skill-bonus">${bonus}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  const relHtml = ['spouse', 'kids', 'friends'].map(k => {
+    const v = rel[k];
+    if (typeof v !== 'number' || v < 0) return '';
+    const cls = v >= 65 ? 'good' : v >= 40 ? 'warn' : 'bad';
+    return `<div class="rel-row ${cls}"><span class="rel-label">${relLabels[k]}</span>
+      <span class="rel-bar"><span class="rel-fill" style="width:${v}%"></span></span>
+      <span class="rel-val">${Math.round(v)}</span></div>`;
+  }).join('');
+  const wishes = (game.wishes || []).map(w => {
+    const def = (typeof getWishDef === 'function') ? getWishDef(w.id) : null;
+    if (!def) return '';
+    return `<div class="wish-row ${w.done ? 'done' : ''}">
+      <span class="wish-ic">${def.icon}</span>
+      <span class="wish-text"><b>${def.title}</b><i>${def.desc}</i></span>
+      <span class="wish-state">${w.done ? '✓' : '○'}</span>
+    </div>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="char-head">🎭 Персонаж${tr ? ` · <b>${tr.icon} ${tr.name}</b>` : ''}</div>
+    ${tr ? `<div class="char-trait">${tr.desc}</div>` : ''}
+    ${relHtml ? `<div class="char-sub">Отношения</div>${relHtml}` : ''}
+    <div class="char-sub">Желания недели</div>
+    <div class="wishes-box">${wishes || '<div class="char-trait">Желания появятся в начале недели</div>'}</div>
+    <div class="char-sub">Навыки</div>
+    <div class="skills-box">${skillsHtml}</div>
+  `;
+}
+
+/* ===== v7: ПОП-АП ОТЧЁТА НЕДЕЛИ ===== */
+let _wrTimer = null;
+let _wrStep = 0;
+function maybeShowWeekReport(s) {
+  if (!s || !game) return;
+  if (game.phase !== 'result') return;
+  try { showWeekReportModal(s); } catch (e) {}
+}
+function showWeekReportModal(s) {
+  const modal = document.getElementById('week-report-modal');
+  const body = document.getElementById('week-report-body');
+  if (!modal || !body) return;
+  const startMood = Math.round(game._weekStartMood ?? game.mood);
+  const startHealth = Math.round(game._weekStartHealth ?? game.health);
+  const startStress = Math.round(game._weekStartStress ?? (game.stress || 0));
+  const startHunger = Math.round(game._weekStartHunger ?? game.hunger ?? 70);
+  const startWellbeing = Math.round(game._weekStartWellbeing ?? game.wellbeing ?? 60);
+  const startSavings = Math.round(game._weekStartSavings || 0);
+  const nowSavings = Math.round(getSavingsNet());
+  const rel = s.relAvg ?? Math.round(getRelationAvg());
+  const wishes = s.wishes || [];
+  const wishDone = wishes.filter(w => w.done).length;
+  const verdict = (s.moodDelta || 0) >= 8 || wishDone >= 2 ? 'great' : ((s.moodDelta || 0) < -6 || (s.expense > s.income)) ? 'bad' : 'ok';
+  const verdictText = verdict === 'great' ? 'Отличная неделя!' : verdict === 'bad' ? 'Неделя так себе…' : 'Нормальная неделя';
+  const delta = (cur, prev) => { const d = Math.round((cur || 0) - (prev || 0)); return d === 0 ? '' : `<span class="wr-delta ${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</span>`; };
+  const bar = (label, cur, prev, invert) => {
+    const c = Math.max(0, Math.min(100, Math.round(cur || 0)));
+    const p = Math.max(0, Math.min(100, Math.round(prev || 0)));
+    const d = Math.round((cur || 0) - (prev || 0));
+    const good = invert ? d <= 0 : d > 0;
+    return `<div class="wr-bar-row">
+      <span class="wr-bar-label">${label}</span>
+      <div class="wr-bar-track"><div class="wr-bar-fill" data-w="${p}" style="width:${p}%"></div></div>
+      <span class="wr-bar-val">${c}${d === 0 ? '' : `<span class="wr-delta ${good ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</span>`}</span>
+    </div>`;
+  };
+  const money = (val, cls) => `<span class="wr-money ${cls}">${val >= 0 ? '+' : '−'}${Math.abs(Math.round(val))} ₽</span>`;
+  body.innerHTML = `
+    <div class="wr-header">
+      <div class="wr-week">Неделя ${game.week} из ${game.maxWeeks}</div>
+      <div class="wr-verdict ${verdict}">${verdictText}</div>
+    </div>
+    <div class="wr-money-row">
+      <div class="wr-money-box"><span>Доход</span>${money(s.income || 0, 'pos')}</div>
+      <div class="wr-money-box"><span>Расход</span>${money(-(s.expense || 0), 'neg')}</div>
+      <div class="wr-money-box"><span>Накопления</span>${money(nowSavings - startSavings, (nowSavings - startSavings) >= 0 ? 'pos' : 'neg')}</div>
+    </div>
+    <div class="wr-bars">
+      ${bar('😊 Настроение', game.mood, startMood)}
+      ${bar('❤️ Здоровье', game.health, startHealth)}
+      ${bar('😰 Стресс', game.stress || 0, startStress, true)}
+      ${bar('🍽️ Сытость', game.hunger ?? 70, startHunger)}
+      ${bar('🌈 Благополучие', game.wellbeing ?? 60, startWellbeing)}
+    </div>
+    <div class="wr-rel">❤️ Отношения: <b>${Math.round(rel)}</b></div>
+    <div class="wr-wishes">
+      ${wishes.length ? `<div class="wr-wishes-title">Желания: выполнено ${wishDone} из ${wishes.length}</div>` : ''}
+      ${wishes.map(w => {
+        const def = (typeof getWishDef === 'function') ? getWishDef(w.id) : null;
+        if (!def) return '';
+        return `<div class="wr-wish ${w.done ? 'done' : 'fail'}">${w.done ? '✓' : '✗'} ${def.icon} ${def.title} <span>${w.done ? def.rewardText : def.fearText}</span></div>`;
+      }).join('')}
+    </div>
+    <button class="btn primary wr-continue" onclick="closeWeekReportModal()">Продолжить →</button>
+  `;
+  modal.style.display = 'flex';
+  const tour = document.getElementById('tour-overlay'); if (tour) tour.style.display = 'none';
+  modal.classList.remove('wr-open');
+  void modal.offsetWidth;
+  modal.classList.add('wr-open');
+  // animate bars
+  requestAnimationFrame(() => {
+    body.querySelectorAll('.wr-bar-fill').forEach((f, i) => {
+      setTimeout(() => { f.style.width = '0%'; setTimeout(() => { f.style.width = f.dataset.w + '%'; }, 30); }, 200 + i * 120);
+    });
+  });
+  playSound('win');
+}
+function closeWeekReportModal() {
+  const modal = document.getElementById('week-report-modal');
+  if (modal) modal.style.display = 'none';
+  const tour = document.getElementById('tour-overlay'); if (tour) tour.style.display = '';
+}
 /* ===== ТОСТЫ (очередь) ===== */
 const toastQueue = [];
 let toastShowing = false;
@@ -139,6 +351,19 @@ function selectPeriod(key) {
   selectedPeriod = PERIODS.find(p => p.key === key);
   PERIODS.forEach(p => document.getElementById(`period-${p.key}`).classList.toggle('active', p.key === key));
 }
+function renderTraits() {
+  const el = document.getElementById('trait-buttons');
+  if (!el || typeof TRAITS === 'undefined') return;
+  el.innerHTML = TRAITS.map(tr => `<button class="choice-card trait-card ${selectedTrait === tr.id ? 'active' : ''}" onclick="selectTrait('${tr.id}')" id="trait-${tr.id}">
+      <span class="cc-emoji">${tr.icon}</span><span class="cc-title">${tr.name}</span>
+      <span class="cc-sub">${tr.desc}</span>
+    </button>`).join('');
+}
+function selectTrait(id) {
+  selectedTrait = selectedTrait === id ? null : id;
+  renderTraits();
+  playSound('click');
+}
 function selectDifficulty(key) {
   selectedDifficulty = key;
   DIFFICULTIES.forEach(d => document.getElementById('diff-' + d.key).classList.toggle('active', d.key === key));
@@ -205,7 +430,9 @@ function toggleAdvanced() {
 /* ===== РЕНДЕР ИГРЫ ===== */
 function render() {
   if (!game) return;
-  renderTopStrip(); renderMoneyCard(); renderGoalCard(); renderWeekPlan(); renderCalendarCard(); renderMiniLog(); renderPhase(); renderSceneModal();
+  renderTopStrip(); renderMoneyCard(); renderGoalCard(); renderWeekPlan(); renderCalendarCard(); renderMiniLog(); renderNeedsPanel(); renderCharacterPanel(); renderPhase(); renderSceneModal();
+  const pc = document.getElementById('phase-content');
+  if (pc && !pc.classList.contains('screen-enter')) { pc.classList.add('screen-enter'); setTimeout(() => pc.classList.remove('screen-enter'), 400); }
 }
 
 /* ===== ПРАВАЯ КОЛОНКА НА УЗКИХ ЭКРАНАХ ===== */
@@ -469,7 +696,12 @@ function renderPhase() {
 
     // Группы действий
     const groups = { 'Обязательное': [], 'Доход': [], 'Досуг и здоровье': [], 'Семья и питомцы': [] };
+    const needsFilter = game.selectedNeedsFilter || null;
     for (const a of available) {
+      if (needsFilter && typeof actionMatchesNeed === 'function' && !actionMatchesNeed(a, needsFilter)) {
+        // keep essential actions always visible
+        if (!(a.type === 'essential' || a.group === 'Обязательное')) continue;
+      }
       const groupName = a.group || (a.type === 'income' ? 'Доход' : a.type === 'family' || a.id === 'pet_time' ? 'Семья и питомцы' : 'Досуг и здоровье');
       (groups[groupName] || groups['Досуг и здоровье']).push(a);
     }
@@ -1350,6 +1582,7 @@ function initUI() {
   const prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   applyTheme(s.theme || (prefersDark ? 'dark' : 'light'));
   renderSetup();
+  renderTraits();
   updateResumeBanner();
   const adv = document.getElementById('advanced-body');
   if (adv) adv.style.display = 'none';

@@ -18,6 +18,81 @@ const GOAL_OPTIONS = GOALS.concat([{
   story: 'Резерв на 3 месяца — чтобы не брать микрозайм в трудную минуту.'
 }]);
 
+/* ---------- Черты характера (v7) ---------- */
+const TRAITS = [
+  { id: 'workaholic', icon: '💼', name: 'Трудоголик', desc: 'Сверхурочные +20% дохода, но стресс растёт на 20% быстрее.',
+    mods: { overtimeIncome: 1.2, stress: 1.2 } },
+  { id: 'spender', icon: '🛍️', name: 'Транжира', desc: 'Кафе и кино +8 к настроению, но импульсивные покупки дороже на 20%.',
+    mods: { leisureMood: 1.3, impulseMul: 1.2 } },
+  { id: 'thrifty', icon: '🪙', name: 'Скряга', desc: 'Накопления растут на 5% быстрее, но каждый отдых даёт на 3 настроения меньше.',
+    mods: { savingsBonus: 1.05, restMood: 0.7 } },
+  { id: 'family', icon: '👨‍👩‍👧', name: 'Семьянин', desc: 'Семейные действия +30% к настроению, но вне дома грустнее.',
+    mods: { familyMood: 1.3 } },
+  { id: 'health', icon: '🧘', name: 'ЗОЖник', desc: 'Здоровье восстанавливается на 25% сильнее, аптека бесплатна.',
+    mods: { healthBonus: 1.25 } },
+  { id: 'dreamer', icon: '🌈', name: 'Мечтатель', desc: 'Благополучие даёт +2 к настроению каждую неделю, но стресс хуже переносится.',
+    mods: { wellbeingMood: 2, stress: 1.1 } }
+];
+
+/* ---------- Навыки (v7) ---------- */
+const SKILLS = [
+  { id: 'fin', icon: '📊', name: 'Финансовая грамотность', max: 5,
+    levels: [
+      { lvl: 1, bonus: 'Ставка по вкладу +0,5 п.п.' },
+      { lvl: 2, bonus: 'Ставка по вкладу +1 п.п.' },
+      { lvl: 3, bonus: 'Ставка по вкладу +1,5 п.п.' },
+      { lvl: 4, bonus: 'Ставка по вкладу +2 п.п.' },
+      { lvl: 5, bonus: 'Ставка по вкладу +2,5 п.п.' }
+    ] },
+  { id: 'healthS', icon: '💪', name: 'Здоровье', max: 5,
+    levels: [
+      { lvl: 1, bonus: 'Болезнь −10% стоимости' },
+      { lvl: 2, bonus: 'Болезнь −20% стоимости' },
+      { lvl: 3, bonus: 'Болезнь −30% стоимости' },
+      { lvl: 4, bonus: 'Болезнь −40% стоимости' },
+      { lvl: 5, bonus: 'Болезнь −50% стоимости' }
+    ] },
+  { id: 'emo', icon: '💬', name: 'Эмоции', max: 5,
+    levels: [
+      { lvl: 1, bonus: 'Стресс растёт на 8% медленнее' },
+      { lvl: 2, bonus: 'Стресс растёт на 16% медленнее' },
+      { lvl: 3, bonus: 'Стресс растёт на 24% медленнее' },
+      { lvl: 4, bonus: 'Стресс растёт на 32% медленнее' },
+      { lvl: 5, bonus: 'Стресс растёт на 40% медленнее' }
+    ] }
+];
+
+/* ---------- Желания и страхи недели (v7) ---------- */
+const WISHES = [
+  { id: 'save_wish', icon: '💾', title: 'Отложить деньги', desc: 'Переведи хотя бы часть дохода в накопления.',
+    check: (g) => (g._transferredThisWeek || 0) > 0,
+    reward: (g) => { g.mood = clamp(g.mood + 4, 0, 100); },
+    fear: (g) => { g.mood = clamp(g.mood - 4, 0, 100); },
+    rewardText: '+4 настроение', fearText: '−4 настроение' },
+  { id: 'rest_wish', icon: '🏖️', title: 'Отдохнуть', desc: 'Выбери отдых или прогулку на этой неделе.',
+    check: (g) => g.selectedActions.includes('rest') || g.selectedActions.includes('walk'),
+    reward: (g) => { g.mood = clamp(g.mood + 5, 0, 100); },
+    fear: (g) => { g.stress = clamp((g.stress || 0) + 4, 0, 100); },
+    rewardText: '+5 настроение', fearText: '+4 стресс' },
+  { id: 'family_wish', icon: '👨‍👩‍👧', title: 'Побыть с семьёй', desc: 'Проведи время с близкими.',
+    check: (g) => g.selectedActions.includes('family_out') || g.selectedActions.includes('spouse_date') || g.selectedActions.includes('kids_act'),
+    reward: (g) => { g.wellbeing = clamp((g.wellbeing ?? 60) + 4, 0, 100); },
+    fear: (g) => { g.family.kidsHappiness = clamp(g.family.kidsHappiness - 5, 0, 100); },
+    rewardText: '+4 благополучие', fearText: '−5 счастье детей' },
+  { id: 'sport_wish', icon: '💪', title: 'Позаботиться о здоровье', desc: 'Выбери аптеку или отдых.',
+    check: (g) => g.selectedActions.includes('pharmacyW') || g.selectedActions.includes('rest'),
+    reward: (g) => { g.health = clamp(g.health + 6, 0, 100); },
+    fear: (g) => { g.health = clamp(g.health - 3, 0, 100); },
+    rewardText: '+6 здоровье', fearText: '−3 здоровье' },
+  { id: 'work_wish', icon: '💼', title: 'Подзаработать', desc: 'Возьми подработку или сверхурочные.',
+    check: (g) => g.selectedActions.includes('overtime') || g.selectedActions.includes('side') || g.selectedActions.includes('side_offer'),
+    reward: (g) => { g.cash += 40; },
+    fear: (g) => { g.mood = clamp(g.mood - 3, 0, 100); },
+    rewardText: '+40 ₽ к кошельку', fearText: '−3 настроение' }
+];
+
+const REL_TYPES = ['spouse', 'kids', 'friends'];
+
 /* ---------- Периоды ---------- */
 const PERIODS = [
   { key: '3m', label: '3 месяца', weeks: 13, hint: '13 недель' },
@@ -206,6 +281,8 @@ const ACTIONS_POOL = [
   { id: 'family_out', icon: '🎡', name: 'Выход с семьёй', desc: '−80 ₽, +15 настроение, +3 здоровье, +6 благополучие', type: 'family', requires: () => game.family.spouse || totalKids() > 0 },
   { id: 'kids_act', icon: '🎨', name: 'Кружок/секция', desc: 'Развитие детей: пропуск — −20 счастье', type: 'family', group: 'Обязательное', requires: () => totalKids() > 0 },
   { id: 'pet_time', icon: '🐾', name: 'Время с питомцем', desc: 'Бесплатно, +5 настроение', type: 'leisure', requires: () => totalPets() > 0 },
+  { id: 'friends_meet', icon: '👫', name: 'Встреча с друзьями', desc: '−50 ₽, +8 настроение, +4 благополучие, отношения с друзьями +9', type: 'leisure' },
+  { id: 'sport', icon: '🏃', name: 'Спортзал', desc: '−40 ₽, +6 здоровье, −5 стресс, опыт «Здоровье»', type: 'health' },
   { id: 'spouse_date', icon: '💑', name: 'Свидание', desc: '−60 ₽, +12 настроение, +5 благополучие', type: 'family', requires: () => game.family.spouse },
   { id: 'impulse_buy', icon: '🛍️', name: 'Неплановая покупка', desc: 'Вещь, которая не нужна, но хочется. −120 ₽, +12 настр.', type: 'leisure' }
 ];

@@ -16,7 +16,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=72">
 </head>
 <body>
 <div id="app">
@@ -74,6 +74,11 @@
             <div class="label" data-num="3">Сложность</div>
             <div class="choice-grid choice-grid--3" id="difficulty-buttons"></div>
           </div>
+        </div>
+
+        <div class="setup-section">
+          <div class="label" data-num="4">Черта характера</div>
+          <div class="choice-grid traits-grid" id="trait-buttons"></div>
         </div>
 
         <div class="setup-section budget-section">
@@ -200,6 +205,8 @@
         <div class="card" id="goal-card"></div>
       </aside>
       <main class="main-col">
+    <div class="panel-card" id="needs-panel"></div>
+    <div class="panel-card" id="character-panel"></div>
         <div id="phase-content"></div>
       </main>
       <aside class="right-rail">
@@ -264,10 +271,16 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="week-report-modal" style="display:none" onclick="if(event.target===this)closeWeekReportModal()">
+  <div class="modal-content wr-modal">
+    <div id="week-report-body"></div>
+  </div>
+</div>
+
 <div class="toast-stack" id="toast-stack"></div>
 
-<script src="data.js"></script>
-<script src="game.js"></script>
-<script src="ui.js"></script>
+<script src="data.js?v=72"></script>
+<script src="game.js?v=72"></script>
+<script src="ui.js?v=72"></script>
 </body>
 </html>
